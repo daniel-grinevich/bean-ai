@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -102,7 +103,7 @@ def test_agent_without_instructions_is_named(
 
 
 def test_senior_dev_daniel_refuses_to_run_without_a_repository(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     agent = get_agent("senior-dev-daniel", CLAUDE)
@@ -110,29 +111,33 @@ def test_senior_dev_daniel_refuses_to_run_without_a_repository(
         agent.override(model=TestModel()),
         pytest.raises(AgentUnavailable, match="No repository is selected"),
     ):
-        agent.run_sync("hi", deps=AgentDeps())
+        agent.run_sync("hi", deps=make_deps())
 
 
 def test_senior_dev_daniel_gets_the_repo_tools(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_deps: Callable[..., AgentDeps],
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
     agent = get_agent("senior-dev-daniel", CLAUDE)
 
     with agent.override(model=model):
-        agent.run_sync("hi", deps=AgentDeps(repo=LocalRepoSource(tmp_path)))
+        agent.run_sync("hi", deps=make_deps(LocalRepoSource(tmp_path)))
 
     assert [t.name for t in model.last_model_request_parameters.function_tools] == [
         "read_repo_file"
     ]
 
 
-def test_bean_agent_has_no_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bean_agent_has_no_tools(
+    monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
+) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
 
     with get_agent("bean", CLAUDE).override(model=model):
-        get_agent("bean", CLAUDE).run_sync("hi", deps=AgentDeps())
+        get_agent("bean", CLAUDE).run_sync("hi", deps=make_deps())
 
     assert model.last_model_request_parameters.function_tools == []

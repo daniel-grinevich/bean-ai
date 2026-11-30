@@ -21,16 +21,13 @@ async def echo(messages: list[ModelMessage], info: AgentInfo):
 
 
 def test_app_starts_and_serves_a_chat_without_an_endpoint(
-    monkeypatch: pytest.MonkeyPatch,
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     assert main.tracer_provider is None
 
     agent = get_agent(agents.default, registry.default)
-    with (
-        TestClient(main.app) as client,
-        agent.override(model=FunctionModel(stream_function=echo)),
-    ):
+    with agent.override(model=FunctionModel(stream_function=echo)):
         res = client.post("/api/chat", json={"message": "hello"})
 
     assert res.status_code == 200

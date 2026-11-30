@@ -9,7 +9,6 @@ from pydantic_ai.models.openrouter import OpenRouterModel
 
 from bean_ai_backend.agent.factory import MissingApiKey, build_model, get_agent
 from bean_ai_backend.config import agents, registry, settings
-from bean_ai_backend.services.store import store
 
 CLAUDE = "claude-sonnet-5"
 DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
@@ -157,8 +156,8 @@ def test_chat_uses_requested_model_and_records_it(
     ]
     assert evs[-1] == ("done", {})
 
-    conv = store.get(evs[0][1]["conversation_id"])
-    assert [(m.role, m.content, m.model) for m in conv.messages] == [
+    conv = client.get(f"/api/conversations/{evs[0][1]['conversation_id']}").json()
+    assert [(m["role"], m["content"], m["model"]) for m in conv["messages"]] == [
         ("user", "hello", None),
         ("assistant", "hi there", expected),
     ]
