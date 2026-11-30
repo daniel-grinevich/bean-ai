@@ -2,6 +2,7 @@
 export const queryKeys = {
   health: ['health'] as const,
   models: ['models'] as const,
+  agents: ['agents'] as const,
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,
 }

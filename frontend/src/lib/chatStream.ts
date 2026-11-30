@@ -7,12 +7,13 @@ export async function* streamChat(
   message: string,
   conversationId: string | null,
   model: string | null,
+  agent: string | null,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const res = await apiFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify({ message, conversation_id: conversationId, model }),
+    body: JSON.stringify({ message, conversation_id: conversationId, model, agent }),
     signal,
   })
   if (!res.body) throw new ApiError('The server sent an empty response', res.status)
