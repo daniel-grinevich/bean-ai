@@ -12,6 +12,9 @@ from .agent.registry import Provider, load_registry
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # bean's Postgres, e.g. postgresql://bean:bean@localhost:5432/bean. The server refuses to start
+    # without it (main.lifespan); only tools that need no database (prompt_sync) run with it unset.
+    database_url: str = Field(default="", repr=False)
     anthropic_api_key: str = Field(default="", repr=False)
     open_router_key: str = Field(default="", repr=False)
     # The model list (see models.yaml). Relative paths resolve from the working directory, like .env.

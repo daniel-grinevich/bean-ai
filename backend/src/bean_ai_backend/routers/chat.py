@@ -4,7 +4,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from ..config import agents, registry
-from ..deps import StoreDep
+from ..db.pool import PoolDep
+from ..identity import CurrentUserDep
 from ..schemas.chat import ChatRequest
 from ..services.chat import open_conversation, run_turn
 from ..services.store import ConversationNotFound
@@ -19,13 +20,19 @@ def sse(event: str, data: dict) -> str:
 
 # Streams the reply as server-sent events (see services.chat.run_turn for the sequence).
 @router.post("/chat")
-async def chat(req: ChatRequest, store: StoreDep) -> StreamingResponse:
-    try:
-        conv = open_conversation(store, req.conversation_id, req.message)
-    except ConversationNotFound:
-        raise HTTPException(status_code=404, detail="Conversation not found") from None
+async def chat(
+    req: ChatRequest, user: CurrentUserDep, pool: PoolDep
+) -> StreamingResponse:
+    async with pool.connection() as conn:
+        try:
+            conv = await open_conversation(conn, user, req.conversation_id, req.message)
+        except ConversationNotFound:
+            raise HTTPException(
+                status_code=404, detail="Conversation not found"
+            ) from None
     turn = run_turn(
-        store,
+        pool,
+        user,
         conv,
         req.message,
         req.agent or agents.default,

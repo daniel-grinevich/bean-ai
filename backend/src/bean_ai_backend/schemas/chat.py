@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field, field_validator
 
 from ..config import agents, registry
@@ -6,7 +8,7 @@ from ..config import agents, registry
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     # Omit (or null) to start a new conversation; the id comes back in the `start` event.
-    conversation_id: str | None = None
+    conversation_id: UUID | None = None
     # One of the enabled ids from /api/models; omit (or null) for the default.
     model: str | None = None
     # One of the ids from /api/agents; omit (or null) for the default.

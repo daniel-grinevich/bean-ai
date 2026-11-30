@@ -2,12 +2,14 @@ import base64
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from forgejo_fake import BOT_TOKEN, PERMS_TOKEN, FakeForgejo, tarball
+from psycopg import errors as pg_errors
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -77,14 +79,16 @@ class FakeDb:
     def __init__(self, log: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
         self.log = log
         self.calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
-        self.failing: set[str] = set()
-        self.row_id = uuid4()
+        # name -> the exception that function raises.
+        self.failing: dict[str, Exception] = {}
+        self.row_id = UUID("0123abcd-0000-4000-8000-000000000000")
         for module in (app_requests, pull_requests):
             prefix = module.__name__.rsplit(".", 1)[1]
+            # The real ones return the inserted row; the tools only use its id.
             monkeypatch.setattr(
                 module,
                 "record_opening",
-                self._fn(f"{prefix}.record_opening", self.row_id),
+                self._fn(f"{prefix}.record_opening", SimpleNamespace(id=self.row_id)),
             )
             monkeypatch.setattr(module, "mark_open", self._fn(f"{prefix}.mark_open"))
             monkeypatch.setattr(
@@ -100,7 +104,7 @@ class FakeDb:
             self.log.append(f"db:{name}")
             self.calls.append((name, args, kwargs))
             if name in self.failing:
-                raise RuntimeError("database is down")
+                raise self.failing[name]
             return result
 
         return fn
@@ -120,7 +124,7 @@ def db(fake: FakeForgejo, monkeypatch: pytest.MonkeyPatch) -> FakeDb:
     return FakeDb(fake.log, monkeypatch)
 
 
-def deps(fake: FakeForgejo, user: User | None = DANA) -> AgentDeps:
+def deps(fake: FakeForgejo, user: User = DANA) -> AgentDeps:
     return AgentDeps(
         user=user,
         db=FakePool(),  # type: ignore[arg-type]
@@ -130,7 +134,7 @@ def deps(fake: FakeForgejo, user: User | None = DANA) -> AgentDeps:
 
 
 async def call(
-    fake: FakeForgejo, tool: str, user: User | None = DANA, **args: Any
+    fake: FakeForgejo, tool: str, user: User = DANA, **args: Any
 ) -> ToolReturnPart:
     """Run an agent whose model calls `tool(**args)` once, and return what the tool sent back."""
 
@@ -171,7 +175,7 @@ async def test_refuses_to_run_without_forgejo_clients() -> None:
     with pytest.raises(
         AgentUnavailable, match="FORGEJO_URL, FORGEJO_TOKEN, FORGEJO_PERMS_TOKEN"
     ):
-        await agent.run("hi", deps=AgentDeps(user=DANA))
+        await agent.run("hi", deps=AgentDeps(user=DANA, db=FakePool()))  # type: ignore[arg-type]
     assert (
         model.last_model_request_parameters is None
     )  # refused before any model request
@@ -204,13 +208,6 @@ async def test_model_sees_the_tools_with_their_docs(fake: FakeForgejo) -> None:
 
 
 # --- who is asking ----------------------------------------------------------------------------
-
-
-async def test_refuses_without_a_logged_in_user(fake: FakeForgejo, db: FakeDb) -> None:
-    content = refused(await call(fake, "list_apps", user=None))
-
-    assert "Nobody is logged in" in content
-    assert fake.requests == []
 
 
 async def test_looks_up_and_saves_the_forgejo_username_by_email(
@@ -248,6 +245,23 @@ async def test_refuses_when_no_member_has_the_email(
 
     assert "No member of the Forgejo org apps has the email dana@example.com" in content
     assert db.called("users.set_forgejo_username") == []
+
+
+async def test_refuses_when_another_bean_user_has_the_forgejo_user(
+    fake: FakeForgejo, db: FakeDb
+) -> None:
+    fake.on(
+        "GET", "/orgs/apps/members", [{"login": "dana", "email": "dana@example.com"}]
+    )
+    db.failing["users.set_forgejo_username"] = pg_errors.UniqueViolation()
+    user = User(
+        id=uuid4(), zitadel_sub="s", email="dana@example.com", forgejo_username=None
+    )
+
+    content = refused(await call(fake, "list_apps", user=user))
+
+    assert "already linked to another bean user" in content
+    assert fake.sent("GET", "/orgs/apps/repos") == []
 
 
 # --- reading ----------------------------------------------------------------------------------
@@ -429,7 +443,8 @@ async def test_request_app_opens_a_catalog_pr(fake: FakeForgejo, db: FakeDb) -> 
     assert "a maintainer has to merge it" in part.content
     body = fake.body("POST", "/repos/apps/catalog/contents")
     assert (
-        body["branch"] == "main" and body["new_branch"] == "bean/request-coffee-timer"
+        body["branch"] == "main"
+        and body["new_branch"] == "bean/request-coffee-timer-0123abcd"
     )
     [file] = body["files"]
     assert file["operation"] == "create" and file["path"] == "apps/coffee-timer.json"
@@ -441,7 +456,7 @@ async def test_request_app_opens_a_catalog_pr(fake: FakeForgejo, db: FakeDb) -> 
     }
     assert (
         fake.body("POST", "/repos/apps/catalog/pulls")["head"]
-        == "bean/request-coffee-timer"
+        == "bean/request-coffee-timer-0123abcd"
     )
     # Recorded before the first write, marked open after the PR.
     writes = [e for e in fake.log if e.startswith(("db:", "POST"))]
@@ -493,7 +508,9 @@ async def test_request_app_deletes_the_branch_when_the_pr_fails(
     fake: FakeForgejo, db: FakeDb
 ) -> None:
     catalog_pr(fake, status=403)
-    fake.on("DELETE", "/repos/apps/catalog/branches/bean/request-menu", status=204)
+    fake.on(
+        "DELETE", "/repos/apps/catalog/branches/bean/request-menu-0123abcd", status=204
+    )
 
     content = refused(
         await call(
@@ -506,9 +523,9 @@ async def test_request_app_deletes_the_branch_when_the_pr_fails(
     )
 
     assert "opening the PR failed" in content
-    assert "The branch bean/request-menu was deleted again." in content
+    assert "The branch bean/request-menu-0123abcd was deleted again." in content
     [(args, kwargs)] = db.called("app_requests.mark_failed")
-    assert args == (db.row_id,) and "HTTP 403" in kwargs["reason"]
+    assert args == (db.row_id,) and "HTTP 403" in kwargs["error"]
     assert db.called("app_requests.mark_open") == []
 
 
@@ -516,7 +533,7 @@ async def test_request_app_opens_nothing_if_it_cant_record(
     fake: FakeForgejo, db: FakeDb
 ) -> None:
     catalog_pr(fake)
-    db.failing.add("app_requests.record_opening")
+    db.failing["app_requests.record_opening"] = RuntimeError("database is down")
 
     content = refused(
         await call(
@@ -529,6 +546,26 @@ async def test_request_app_opens_nothing_if_it_cant_record(
     )
 
     assert "opened nothing" in content
+    assert fake.sent("POST", "/repos/apps/catalog/contents") == []
+
+
+async def test_request_app_retries_when_bean_already_has_a_request_for_the_name(
+    fake: FakeForgejo, db: FakeDb
+) -> None:
+    catalog_pr(fake)
+    db.failing["app_requests.record_opening"] = app_requests.AppNameTaken("menu")
+
+    content = retried(
+        await call(
+            fake,
+            "request_app",
+            name="menu",
+            template="template-static",
+            description="Menu",
+        )
+    )
+
+    assert "already asked bean for an app called menu" in content
     assert fake.sent("POST", "/repos/apps/catalog/contents") == []
 
 
@@ -614,9 +651,10 @@ async def test_propose_change_commits_every_file_once_and_opens_a_pr(
             (),
             {
                 "user_id": DANA.id,
-                "repo": "coffee",
-                "branch": "bean/add-notes",
-                "title": "Add notes",
+                "repo_owner": "apps",
+                "repo_name": "coffee",
+                "head_branch": "bean/add-notes",
+                "base_branch": "main",
             },
         )
     ]
@@ -691,7 +729,7 @@ async def test_propose_change_retries_when_the_branch_exists(
 
     assert "pick a new bean/ branch name" in content
     assert [
-        kwargs["reason"] for _, kwargs in db.called("pull_requests.mark_failed")
+        kwargs["error"] for _, kwargs in db.called("pull_requests.mark_failed")
     ] == ["POST /repos/apps/coffee/contents: HTTP 422: branch exists"]
     assert fake.sent("POST", "/repos/apps/coffee/pulls") == []
 

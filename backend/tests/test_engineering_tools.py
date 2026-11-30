@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,9 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-async def call_read_repo_file(root: Path, path: str) -> ModelRequestPart:
+async def call_read_repo_file(
+    root: Path, path: str, make_deps: Callable[..., AgentDeps]
+) -> ModelRequestPart:
     """Run an agent whose model calls read_repo_file(path) once, and return what the tool sent back."""
 
     def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -35,17 +38,17 @@ async def call_read_repo_file(root: Path, path: str) -> ModelRequestPart:
         return ModelResponse(parts=[TextPart("done")])
 
     agent = Agent(FunctionModel(model), deps_type=AgentDeps, capabilities=[RepoFiles()])
-    result = await agent.run(
-        "read the file", deps=AgentDeps(repo=LocalRepoSource(root))
-    )
+    result = await agent.run("read the file", deps=make_deps(LocalRepoSource(root)))
     # messages: [user prompt, tool call, tool result, final text]
     return result.all_messages()[2].parts[0]
 
 
-async def test_model_sees_docstring_as_tool_description(tmp_path: Path) -> None:
+async def test_model_sees_docstring_as_tool_description(
+    tmp_path: Path, make_deps: Callable[..., AgentDeps]
+) -> None:
     model = TestModel(call_tools=[])
     agent = Agent(model, deps_type=AgentDeps, capabilities=[RepoFiles()])
-    await agent.run("hi", deps=AgentDeps(repo=LocalRepoSource(tmp_path)))
+    await agent.run("hi", deps=make_deps(LocalRepoSource(tmp_path)))
 
     [tool] = model.last_model_request_parameters.function_tools
     assert tool.name == "read_repo_file"
@@ -56,33 +59,39 @@ async def test_model_sees_docstring_as_tool_description(tmp_path: Path) -> None:
     )
 
 
-async def test_refuses_to_run_without_a_repository() -> None:
+async def test_refuses_to_run_without_a_repository(
+    make_deps: Callable[..., AgentDeps],
+) -> None:
     model = TestModel(call_tools=[])
     agent = Agent(model, deps_type=AgentDeps, capabilities=[RepoFiles()])
 
     with pytest.raises(AgentUnavailable, match="No repository is selected"):
-        await agent.run("hi", deps=AgentDeps())
+        await agent.run("hi", deps=make_deps())
     assert (
         model.last_model_request_parameters is None
     )  # refused before any model request
 
 
-async def test_reads_a_file(tmp_path: Path) -> None:
+async def test_reads_a_file(
+    tmp_path: Path, make_deps: Callable[..., AgentDeps]
+) -> None:
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "app.py").write_text("print('hi')\n")
 
-    part = await call_read_repo_file(tmp_path, "src/app.py")
+    part = await call_read_repo_file(tmp_path, "src/app.py", make_deps)
 
     assert isinstance(part, ToolReturnPart)
     assert part.content == "print('hi')\n"
 
 
-async def test_refuses_to_escape_the_root(tmp_path: Path) -> None:
+async def test_refuses_to_escape_the_root(
+    tmp_path: Path, make_deps: Callable[..., AgentDeps]
+) -> None:
     root = tmp_path / "repo"
     root.mkdir()
     (tmp_path / "secret").write_text("hunter2")
 
-    part = await call_read_repo_file(root, "../secret")
+    part = await call_read_repo_file(root, "../secret", make_deps)
 
     # A ModelRetry comes back to the model as a tool result marked 'retried', not as file content.
     assert isinstance(part, ToolReturnPart)
@@ -91,10 +100,12 @@ async def test_refuses_to_escape_the_root(tmp_path: Path) -> None:
     assert "hunter2" not in part.content
 
 
-async def test_truncates_large_files(tmp_path: Path) -> None:
+async def test_truncates_large_files(
+    tmp_path: Path, make_deps: Callable[..., AgentDeps]
+) -> None:
     (tmp_path / "big.txt").write_text("x" * (MAX_BYTES + 500))
 
-    part = await call_read_repo_file(tmp_path, "big.txt")
+    part = await call_read_repo_file(tmp_path, "big.txt", make_deps)
 
     assert isinstance(part, ToolReturnPart)
     assert part.content.startswith("x" * MAX_BYTES)

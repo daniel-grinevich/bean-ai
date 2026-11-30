@@ -8,7 +8,7 @@ Failure handling, per path:
 - Input the model can fix (a bad path, name or branch, a file that changed): ModelRetry, saying
   what to pass instead.
 - Everything else fails closed and comes back as a tool result starting with `REFUSED:`, which the
-  instructions tell the model to relay and not retry: no logged-in user or Forgejo account,
+  instructions tell the model to relay and not retry: no matching Forgejo account,
   permission too low, Forgejo unreachable or refusing, the database failing before a write.
   Every refusal is logged at WARNING.
 - Missing Forgejo settings stop the whole run before any model request (AppPlatform.before_run).
@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
+from psycopg import errors as pg_errors
 from pydantic import BaseModel, Field
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
@@ -108,11 +109,7 @@ def refusing[**P](tool: Callable[P, Awaitable[str]]) -> Callable[P, Awaitable[st
 
 def _who(ctx: RunContext[AgentDeps]) -> str:
     user = ctx.deps.user
-    return (
-        "nobody"
-        if user is None
-        else f"{user.email} ({user.forgejo_username or 'no Forgejo user'})"
-    )
+    return f"{user.email} ({user.forgejo_username or 'no Forgejo user'})"
 
 
 def _bot(ctx: RunContext[AgentDeps]) -> ForgejoClient:
@@ -134,8 +131,6 @@ async def _db[T](
     **kwargs: Any,
 ) -> T:
     """Run one services.* function on its own connection (committed when it returns)."""
-    if ctx.deps.db is None:  # STAND-IN guard: bean-users makes `db` required
-        raise RuntimeError("no database in this run")
     async with ctx.deps.db.connection() as conn:
         return await fn(conn, *args, **kwargs)
 
@@ -143,15 +138,20 @@ async def _db[T](
 async def _username(ctx: RunContext[AgentDeps]) -> str:
     """The logged-in user's Forgejo username, looked up by email (and saved) the first time."""
     user = ctx.deps.user
-    if user is None:  # STAND-IN guard: bean-users makes `user` required
-        raise Refused(
-            "Nobody is logged in to bean, so it can't act in Forgejo for you."
-        )
     if user.forgejo_username:
         return user.forgejo_username
     name = await find_username(_perms(ctx), APPS_ORG, user.email)
     try:
         await _db(ctx, users.set_forgejo_username, user.id, name)
+    except pg_errors.UniqueViolation:
+        logger.warning(
+            "Forgejo user %s matches %s but another bean user has it", name, user.email
+        )
+        raise Refused(
+            f"The Forgejo user with your email ({name}) is already linked to another bean "
+            f"user, so bean won't act as {name} for you. A maintainer has to sort out which "
+            f"account is whose."
+        ) from None
     except Exception:
         logger.exception("saving Forgejo username %s for user %s failed", name, user.id)
         raise Refused(
@@ -337,24 +337,24 @@ async def read_file(
 
 async def _mark_failed(
     ctx: RunContext[AgentDeps],
-    fn: Callable[..., Awaitable[None]],
+    fn: Callable[..., Awaitable[object]],
     row_id: UUID,
-    reason: str,
+    error: str,
 ) -> None:
     try:
-        await _db(ctx, fn, row_id, reason=reason)
+        await _db(ctx, fn, row_id, error=error)
     except Exception:
         logger.exception(
-            "recording failure of %s %s failed (reason: %s)",
+            "recording failure of %s %s failed (error: %s)",
             fn.__module__,
             row_id,
-            reason,
+            error,
         )
 
 
 async def _mark_open(
     ctx: RunContext[AgentDeps],
-    fn: Callable[..., Awaitable[None]],
+    fn: Callable[..., Awaitable[object]],
     row_id: UUID,
     pr_number: int,
     pr_url: str,
@@ -373,10 +373,20 @@ async def _mark_open(
 
 
 async def _record_opening(
-    ctx: RunContext[AgentDeps], fn: Callable[..., Awaitable[UUID]], **fields: Any
+    ctx: RunContext[AgentDeps],
+    fn: Callable[
+        ..., Awaitable[app_requests.AppRequest | pull_requests.AgentPullRequest]
+    ],
+    **fields: Any,
 ) -> UUID:
+    """Insert the 'opening' row and return its id. Nothing is opened in Forgejo without it."""
     try:
-        return await _db(ctx, fn, **fields)
+        return (await _db(ctx, fn, **fields)).id
+    except app_requests.AppNameTaken:
+        raise ModelRetry(
+            f"Someone already asked bean for an app called {fields.get('name')} and that request "
+            f"is still open or merged. Pick another name, or check list_apps."
+        ) from None
     except Exception:
         logger.exception("recording %s before opening it failed", fn.__module__)
         raise Refused(
@@ -409,7 +419,7 @@ async def _commit_and_open_pr(
     message: str,
     title: str,
     body: str,
-    mark_failed: Callable[..., Awaitable[None]],
+    mark_failed: Callable[..., Awaitable[object]],
     row_id: UUID,
 ) -> tuple[str, int, str]:
     """One commit on a new branch, then a PR to `base`. Returns (commit sha, PR number, PR URL).
@@ -511,15 +521,17 @@ async def request_app(
             f"Check list_apps; pick another name for a different app."
         )
 
-    branch = f"{BRANCH_PREFIX}request-{name}"
     row_id = await _record_opening(
         ctx,
         app_requests.record_opening,
-        user_id=ctx.deps.user.id,  # type: ignore[union-attr]  # STAND-IN: required after the merge
+        user_id=ctx.deps.user.id,
         name=name,
         template=template,
         description=description,
     )
+    # The request's id in the name: a branch left over from an earlier, closed request for the
+    # same name can't block this one (the model can't pick this branch name).
+    branch = f"{BRANCH_PREFIX}request-{name}-{row_id.hex[:8]}"
     _, number, url = await _commit_and_open_pr(
         ctx,
         repo=CATALOG_REPO,
@@ -694,10 +706,11 @@ async def propose_change(
     row_id = await _record_opening(
         ctx,
         pull_requests.record_opening,
-        user_id=ctx.deps.user.id,  # type: ignore[union-attr]  # STAND-IN: required after the merge
-        repo=repo,
-        branch=branch,
-        title=title,
+        user_id=ctx.deps.user.id,
+        repo_owner=APPS_ORG,
+        repo_name=repo,
+        head_branch=branch,
+        base_branch=base,
     )
     sha, number, url = await _commit_and_open_pr(
         ctx,

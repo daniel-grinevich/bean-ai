@@ -1,12 +1,10 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+
+from psycopg_pool import AsyncConnectionPool
 
 from ..forgejo import ForgejoClient
 from ..repos import RepoSource
 from ..services.users import User
-
-if TYPE_CHECKING:
-    from psycopg_pool import AsyncConnectionPool
 
 
 @dataclass
@@ -17,10 +15,11 @@ class AgentDeps:
     (who is asking, which repository) goes here rather than into the agent.
     """
 
-    # STAND-IN for feat/bean-users-store: there `user` and `db` are required (no run without a
-    # logged-in user). The None defaults exist only so this branch runs before that merge.
-    user: User | None = None
-    db: "AsyncConnectionPool | None" = None
+    # Who is asking. Required: no agent runs without a logged-in user.
+    user: User
+    # bean's Postgres, for tools that record what they did (services.app_requests,
+    # services.pull_requests). Take a connection with `async with db.connection() as conn:`.
+    db: AsyncConnectionPool
     repo: RepoSource | None = None
     # bean-bot (write:repository, write:issue, read:organization): reads repos, pushes bean/*
     # branches, opens PRs. None when FORGEJO_URL or FORGEJO_TOKEN isn't set.

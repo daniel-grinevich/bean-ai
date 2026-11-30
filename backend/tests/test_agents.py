@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -102,7 +103,7 @@ def test_agent_without_instructions_is_named(
 
 
 def test_senior_dev_daniel_refuses_to_run_without_forgejo(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     monkeypatch.setattr(settings, "forgejo_url", "https://forgejo.test")
@@ -114,17 +115,19 @@ def test_senior_dev_daniel_refuses_to_run_without_forgejo(
             match="FORGEJO_TOKEN, FORGEJO_PERMS_TOKEN are not set",
         ),
     ):
-        agent.run_sync("hi", deps=AgentDeps())
+        agent.run_sync("hi", deps=make_deps())
 
 
-def test_senior_dev_daniel_gets_the_app_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_senior_dev_daniel_gets_the_app_tools(
+    monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
+) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
     agent = get_agent("senior-dev-daniel", CLAUDE)
     forgejo = ForgejoClient("https://forgejo.test", "token")
 
     with agent.override(model=model):
-        agent.run_sync("hi", deps=AgentDeps(forgejo=forgejo, forgejo_perms=forgejo))
+        agent.run_sync("hi", deps=make_deps(forgejo=forgejo, forgejo_perms=forgejo))
 
     assert [t.name for t in model.last_model_request_parameters.function_tools] == [
         "list_apps",
@@ -136,11 +139,13 @@ def test_senior_dev_daniel_gets_the_app_tools(monkeypatch: pytest.MonkeyPatch) -
     ]
 
 
-def test_bean_agent_has_no_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bean_agent_has_no_tools(
+    monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
+) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
 
     with get_agent("bean", CLAUDE).override(model=model):
-        get_agent("bean", CLAUDE).run_sync("hi", deps=AgentDeps())
+        get_agent("bean", CLAUDE).run_sync("hi", deps=make_deps())
 
     assert model.last_model_request_parameters.function_tools == []

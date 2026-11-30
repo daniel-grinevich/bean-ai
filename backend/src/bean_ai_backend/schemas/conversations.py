@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -12,14 +13,14 @@ class ChatMessage(BaseModel):
 
 
 class ConversationSummary(BaseModel):
-    id: str
+    id: UUID
     title: str
     updated_at: datetime
     message_count: int
 
 
 class ConversationDetail(BaseModel):
-    id: str
+    id: UUID
     title: str
     updated_at: datetime
     messages: list[ChatMessage]
