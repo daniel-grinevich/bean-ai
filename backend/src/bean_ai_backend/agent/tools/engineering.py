@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
 
-from ...repos import RepoError
+from ...repos import RepoError, RepoFile
 from ..deps import AgentDeps
 from ..errors import AgentUnavailable
 
@@ -28,7 +28,11 @@ async def read_repo_file(ctx: RunContext[AgentDeps], path: str) -> str:
         file = await repo.read_file(path, MAX_BYTES)
     except RepoError as e:
         raise ModelRetry(str(e)) from None
+    return file_text(file, path)
 
+
+def file_text(file: RepoFile, path: str) -> str:
+    """A file read with max_bytes=MAX_BYTES as text for the model. Raises ModelRetry if it isn't UTF-8."""
     truncated = file.size > MAX_BYTES
     try:
         # final=False drops a multi-byte character split by the cut instead of raising on it.

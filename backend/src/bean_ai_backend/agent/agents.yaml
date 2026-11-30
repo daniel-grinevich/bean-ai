@@ -6,8 +6,9 @@
 # Per agent:
 #   description   what the agent is for (an orchestrator will read this to pick an agent)
 #   capabilities  what it can do: Pydantic AI built-ins (WebSearch, Thinking, ...) or ours, listed in
-#                 agent/tools/__init__.py (RepoFiles, ...). An agent whose capability can't be set up
-#                 here (e.g. RepoFiles with no repository) fails with that reason when picked; the rest still work.
+#                 agent/tools/__init__.py (AppPlatform, RepoFiles, ...). An agent whose capability can't be
+#                 set up here (e.g. AppPlatform without the Forgejo settings) fails with that reason when
+#                 picked; the rest still work.
 
 default: bean
 agents:
@@ -16,6 +17,6 @@ agents:
     capabilities: []
 
   senior-dev-daniel:
-    description: Answers questions about the Bean AI codebase by reading its files.
+    description: Builds and changes small apps on the app platform through Forgejo; requests new apps and opens pull requests for a human to merge.
     capabilities:
-      - RepoFiles
+      - AppPlatform

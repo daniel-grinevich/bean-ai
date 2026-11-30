@@ -9,7 +9,6 @@ from pydantic_ai.models.openrouter import OpenRouterModel
 
 from bean_ai_backend.agent.factory import MissingApiKey, build_model, get_agent
 from bean_ai_backend.config import agents, registry, settings
-from bean_ai_backend.services.store import store
 
 CLAUDE = "claude-sonnet-5"
 DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
@@ -122,7 +121,7 @@ def test_chat_uses_requested_agent(
     agent_id: str | None, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
-    # Senior Dev Daniel refuses to run without a repository, so its error event proves it was picked.
+    # Senior Dev Daniel refuses to run without the Forgejo settings, so its error event proves it was picked.
     with get_agent(agents.default, registry.default).override(
         model=FunctionModel(stream_function=echo)
     ):
@@ -133,7 +132,10 @@ def test_chat_uses_requested_agent(
     else:
         assert evs[-1] == (
             "error",
-            {"message": "No repository is selected, so this agent can't read code."},
+            {
+                "message": "FORGEJO_URL, FORGEJO_TOKEN, FORGEJO_PERMS_TOKEN are not set, "
+                "so this agent can't reach Forgejo."
+            },
         )
 
 
@@ -157,8 +159,8 @@ def test_chat_uses_requested_model_and_records_it(
     ]
     assert evs[-1] == ("done", {})
 
-    conv = store.get(evs[0][1]["conversation_id"])
-    assert [(m.role, m.content, m.model) for m in conv.messages] == [
+    conv = client.get(f"/api/conversations/{evs[0][1]['conversation_id']}").json()
+    assert [(m["role"], m["content"], m["model"]) for m in conv["messages"]] == [
         ("user", "hello", None),
         ("assistant", "hi there", expected),
     ]
