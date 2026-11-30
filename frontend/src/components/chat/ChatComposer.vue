@@ -8,6 +8,7 @@ import * as z from 'zod/mini'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import AgentPicker from '@/components/chat/AgentPicker.vue'
 import ModelPicker from '@/components/chat/ModelPicker.vue'
 import { useUiStore } from '@/stores/ui'
 
@@ -143,6 +144,7 @@ defineExpose({
         </div>
         <div class="mt-1.5 flex min-h-5 justify-between gap-2 px-1 text-xs text-muted-foreground">
           <div class="flex min-w-0 items-center gap-2">
+            <AgentPicker />
             <ModelPicker />
             <p id="composer-error" class="text-destructive" aria-live="polite">
               {{

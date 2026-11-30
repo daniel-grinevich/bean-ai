@@ -12,6 +12,8 @@ export const useUiStore = defineStore('ui', () => {
   const enterToSend = useLocalStorage('bean:enter-to-send', true)
   // Chosen model id; null means the server default.
   const model = useLocalStorage<string | null>('bean:model', null)
+  // Chosen agent id; null means the server default.
+  const agent = useLocalStorage<string | null>('bean:agent', null)
   const settingsOpen = ref(false)
 
   const prefersDark = usePreferredDark()
@@ -40,6 +42,7 @@ export const useUiStore = defineStore('ui', () => {
     isDark,
     enterToSend,
     model,
+    agent,
     settingsOpen,
     getDraft,
     setDraft,
