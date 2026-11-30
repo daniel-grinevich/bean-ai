@@ -18,18 +18,28 @@ frontend/  Vue 3 + Vite + TypeScript chat UI (npm)
 **Backend** (port 8000):
 
 ```sh
+docker run -d --name bean-postgres -p 5432:5432 \
+  -e POSTGRES_USER=bean -e POSTGRES_PASSWORD=bean -e POSTGRES_DB=bean postgres:17-alpine
 cd backend
-cp .env.example .env          # set ANTHROPIC_API_KEY and/or OPEN_ROUTER_KEY
+cp .env.example .env          # DATABASE_URL, and ANTHROPIC_API_KEY and/or OPEN_ROUTER_KEY
 uv run uvicorn bean_ai_backend.main:app --reload --app-dir src
 ```
+
+The backend applies its migrations (`db/migrations/*.sql`) at start and won't start without the database.
 
 **Frontend** (port 5173, proxies `/api` to the backend):
 
 ```sh
 cd frontend
+cp .env.example .env.local    # VITE_DEV_USER_SUB / VITE_DEV_USER_EMAIL: who you are logged in as
 npm install
 npm run dev
 ```
+
+**Login.** In staging and production oauth2-proxy logs you in and sends `X-Forwarded-User` (Zitadel `sub`) and
+`X-Forwarded-Email`; the backend answers 401 to every route but `/api/health` without them. Locally the Vite dev
+proxy sends them from `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL`. With curl, pass them yourself:
+`curl -H 'X-Forwarded-User: local-dev' -H 'X-Forwarded-Email: dev@localhost' localhost:8000/api/me`.
 
 Use other ports with env vars, e.g. backend on 8010 and UI on 5197:
 
@@ -54,6 +64,7 @@ docker build -t ghcr.io/daniel-grinevich/bean-ai-frontend:dev frontend
 
 docker network create bean
 docker run -d --network bean --network-alias bean-backend \
+  -e DATABASE_URL=postgresql://bean:bean@host.docker.internal:5432/bean \
   -e ANTHROPIC_API_KEY=... -e OPEN_ROUTER_KEY=... \
   ghcr.io/daniel-grinevich/bean-ai-backend:dev
 docker run -d --network bean -p 8080:80 ghcr.io/daniel-grinevich/bean-ai-frontend:dev   # http://localhost:8080
@@ -64,12 +75,14 @@ docker run -d --network bean -p 8080:80 ghcr.io/daniel-grinevich/bean-ai-fronten
 - Frontend env: `BACKEND_URL` (default `http://bean-backend:8000`, **no trailing slash**), rendered into the nginx
   config at start. nginx resolves that host when it starts, so the backend Service/DNS name must exist.
   Proxy buffering is off for `/api` so streamed replies arrive live. `/healthz` is a cheap liveness check.
-- History is in memory, so run **one backend replica** (or add a shared store) or conversations will scatter.
+- Users and conversations are in Postgres (`DATABASE_URL`). Migrations run at start under an advisory lock, so
+  several replicas can start at once.
 
 ## Configuration
 
 | Variable            | Where    | Default                     | Notes                                                       |
 | ------------------- | -------- | --------------------------- | ----------------------------------------------------------- |
+| `DATABASE_URL`      | backend  | (none, required)            | bean's Postgres. The server won't start without it.         |
 | `ANTHROPIC_API_KEY` | backend  | (none)                      | Enables the Claude models (`provider: anthropic`).          |
 | `OPEN_ROUTER_KEY`   | backend  | (none)                      | Enables the OpenRouter models (`provider: openrouter`).     |
 | `MODELS_FILE`       | backend  | `models.yaml` (working dir) | The model list. In the image: `/app/models.yaml`.           |
@@ -82,6 +95,7 @@ docker run -d --network bean -p 8080:80 ghcr.io/daniel-grinevich/bean-ai-fronten
 | `ENVIRONMENT`       | backend  | `local`                     | `local`, `staging` or `production`; tags every trace and names the prompt tag. |
 | `VITE_API_TARGET`   | frontend | `http://localhost:8000`     | Dev proxy target for `/api`.                                |
 | `VITE_PORT`         | frontend | `5173`                      | Dev server port.                                            |
+| `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` | frontend | (unset) | Dev proxy only: the login headers it sends. Unset: 401s. |
 
 The server starts (and `/api/health` works) with no keys; a chat with a model whose key is missing gets an `error`
 event naming the variable to set.
@@ -183,9 +197,14 @@ main.py             creates the app, CORS, includes the routers, sets up tracing
 observability.py    setup_tracing(): OTLP traces of agent runs (OpenInference, for Phoenix) and HTTP requests
 prompt_sync.py      copies agent/instructions/*.md to Phoenix prompts, tagged by ENVIRONMENT (run on deploy)
 config.py           settings from env vars / backend/.env, and the loaded model and agent registries
-deps.py             FastAPI Depends() helpers (get_store / StoreDep)
+identity.py         the logged-in user from oauth2-proxy's headers: current_user / CurrentUserDep (401 without)
+db/                 Postgres
+  pool.py           the connection pool (opened in main's lifespan) and PoolDep
+  migrate.py        applies migrations/*.sql in order at start, each once, under an advisory lock
+  migrations/       the schema, one numbered .sql file per change (never edit an applied one)
 routers/            thin HTTP: validate, call a service, return a schema
-  health.py         GET /api/health
+  health.py         GET /api/health (the only route that needs no login)
+  me.py             GET /api/me: who bean thinks is logged in
   models.py         GET /api/models
   agents.py         GET /api/agents
   conversations.py  GET/DELETE /api/conversations...
@@ -193,17 +212,21 @@ routers/            thin HTTP: validate, call a service, return a schema
 schemas/            Pydantic request/response models (the API's shapes)
   chat.py           ChatRequest
   conversations.py  ChatMessage, ConversationSummary, ConversationDetail
+  users.py          Me
   models.py         ModelInfo, ModelList
 services/           logic with no FastAPI in it; raises domain errors (ConversationNotFound)
   chat.py           runs a turn: picks the agent, streams deltas, records the completed turn
-  store.py          the in-memory conversation store (Pydantic AI history + display messages)
+  store.py          conversations in Postgres, per user (Pydantic AI history + display messages)
+  users.py          User (ctx.deps.user in tools), upsert from the login headers, the Forgejo username
+  app_requests.py   who asked for which app (the catalog PR), recorded by tools
+  pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
 agent/              models, agents and their capabilities
   registry.py       loads and validates models.yaml; maps each provider to its key env var
   agents.yaml       the agent list (one Pydantic AI AgentSpec per agent)
   agent_registry.py loads and validates agents.yaml
   instructions/     system instructions, one <agent id>.md per agent
   factory.py        build_model() (provider -> AnthropicModel or OpenRouterModel), one cached agent per (agent, model)
-  deps.py           AgentDeps: what each run brings (the repository), passed as `deps=` per chat turn
+  deps.py           AgentDeps: what each run brings (user, db pool, repository), passed as `deps=` per chat turn
   errors.py         AgentUnavailable: an agent can't run (missing key, no repository); shown to the user
   tools/            our capabilities; CAPABILITY_TYPES in __init__.py lists the ones agents.yaml can name
     engineering.py  RepoFiles: the read_repo_file tool over the run's repository (deps.repo)
