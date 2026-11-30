@@ -122,7 +122,7 @@ def test_chat_uses_requested_agent(
     agent_id: str | None, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
-    # Senior Dev Daniel refuses to run without a repository, so its error event proves it was picked.
+    # Senior Dev Daniel refuses to run without the Forgejo settings, so its error event proves it was picked.
     with get_agent(agents.default, registry.default).override(
         model=FunctionModel(stream_function=echo)
     ):
@@ -133,7 +133,10 @@ def test_chat_uses_requested_agent(
     else:
         assert evs[-1] == (
             "error",
-            {"message": "No repository is selected, so this agent can't read code."},
+            {
+                "message": "FORGEJO_URL, FORGEJO_TOKEN, FORGEJO_PERMS_TOKEN are not set, "
+                "so this agent can't reach Forgejo."
+            },
         )
 
 

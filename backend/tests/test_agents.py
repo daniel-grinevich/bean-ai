@@ -15,7 +15,7 @@ from bean_ai_backend.agent.errors import AgentUnavailable
 from bean_ai_backend.agent.factory import get_agent
 from bean_ai_backend.agent.tools import CAPABILITY_TYPES
 from bean_ai_backend.config import settings
-from bean_ai_backend.repos import LocalRepoSource
+from bean_ai_backend.forgejo import ForgejoClient
 
 CLAUDE = "claude-sonnet-5"
 
@@ -101,30 +101,38 @@ def test_agent_without_instructions_is_named(
         load_instructions(["ops", "eng", "new"])
 
 
-def test_senior_dev_daniel_refuses_to_run_without_a_repository(
+def test_senior_dev_daniel_refuses_to_run_without_forgejo(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    monkeypatch.setattr(settings, "forgejo_url", "https://forgejo.test")
     agent = get_agent("senior-dev-daniel", CLAUDE)
     with (
         agent.override(model=TestModel()),
-        pytest.raises(AgentUnavailable, match="No repository is selected"),
+        pytest.raises(
+            AgentUnavailable,
+            match="FORGEJO_TOKEN, FORGEJO_PERMS_TOKEN are not set",
+        ),
     ):
         agent.run_sync("hi", deps=AgentDeps())
 
 
-def test_senior_dev_daniel_gets_the_repo_tools(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_senior_dev_daniel_gets_the_app_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
     agent = get_agent("senior-dev-daniel", CLAUDE)
+    forgejo = ForgejoClient("https://forgejo.test", "token")
 
     with agent.override(model=model):
-        agent.run_sync("hi", deps=AgentDeps(repo=LocalRepoSource(tmp_path)))
+        agent.run_sync("hi", deps=AgentDeps(forgejo=forgejo, forgejo_perms=forgejo))
 
     assert [t.name for t in model.last_model_request_parameters.function_tools] == [
-        "read_repo_file"
+        "list_apps",
+        "list_files",
+        "search_files",
+        "read_file",
+        "request_app",
+        "propose_change",
     ]
 
 

@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     phoenix_api_key: str = Field(default="", repr=False)
     # Where this server runs; tags every trace and names the prompt version tag it runs.
     environment: Literal["local", "staging", "production"] = "local"
+    # Forgejo, e.g. https://git.tailf9a785.ts.net. Senior Dev Daniel's app tools need it and both
+    # tokens below; without any of the three that agent refuses to run (the others still work).
+    forgejo_url: str = ""
+    # bean-bot's token (write:repository, write:issue, read:organization): reads, branches, PRs.
+    forgejo_token: str = Field(default="", repr=False)
+    # bean-perms' token (an `apps` owner, read:organization only): permission checks only.
+    forgejo_perms_token: str = Field(default="", repr=False)
 
     def api_key(self, provider: Provider) -> str:
         return {
