@@ -99,3 +99,31 @@ rules. Paths are relative to `frontend/src`. Every item lists the rule it breaks
 9. Lifecycle and typing leftovers (23-26).
 10. Class sorting with `prettier-plugin-tailwindcss` (29), alone in its own commit so the diff is
     pure reordering.
+
+## Outcome (frontend/stack-refactor)
+
+Every audit item is addressed; the commit that addresses it:
+
+| Items                          | Commit                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| 27, 28 tests, mock agents      | `4f5627c` Vitest + Testing Library + MSW                                     |
+| 1-5 API boundary               | `f524503` Zod schemas, parsed in apiClient and chatStream                    |
+| 6-10 query keys, Pinia         | `07374c3` nested keys, skipToken, draft in the cache, theme via useColorMode |
+| 11-14 async states             | `1b3411c` AsyncState + skeletons; `7ddd9dd` pickers                          |
+| 15 pickers                     | `7ddd9dd` Select                                                             |
+| 16, 18, 20, 21 primitives      | `f02d14c` Kbd, Alert, Empty, Collapsible, Button, Item                       |
+| 19, 22, 24 forms, theme typing | `28b3b89` Field, InputGroup, Zod theme enum                                  |
+| 17 sidebar                     | `14cdbcd` shadcn Sidebar                                                     |
+| 23, 25, 26 lifecycle, casts    | `06eed35`                                                                    |
+| 29 class order                 | `6235931` prettier-plugin-tailwindcss                                        |
+
+Found while checking against the mock API, both also on production:
+
+- The generated components' `data-open:`/`data-checked:` variants never matched (reka-ui sets
+  `data-state`): an invisible Switch, no dialog/menu animations. Fixed in `74b9ed0` by importing
+  `shadcn-vue/tailwind.css`.
+- Confirming "Delete" on a conversation sent nothing. Fixed in `5e580f3`.
+
+Left as they are: `.prose-bean` (styles for rendered markdown, which can't carry classes; written
+with `@apply`), and three class names the generated components use but nothing defines
+(`cn-font-heading`, `cn-menu-translucent`, `cn-rtl-flip`).
