@@ -1,19 +1,15 @@
 // MSW handlers for the bean API, backed by in-memory state that resetApi() restores between tests.
 import { delay, http, HttpResponse } from 'msw'
 import { chatRequest } from '@/schemas/chat'
+import type { Conversation } from '@/schemas/conversation'
 import { AGENTS, CONVERSATION, HEALTH, MODELS, NEW_CONVERSATION_ID, REPLY } from './fixtures'
 
-interface StoredConversation {
-  id: string
-  title: string
-  updated_at: string
-  messages: { role: 'user' | 'assistant'; content: string; model?: string | null }[]
-}
+type StoredConversation = Conversation
 
 let conversations = new Map<string, StoredConversation>()
 
 export function resetApi() {
-  conversations = new Map([[CONVERSATION.id, structuredClone(CONVERSATION) as StoredConversation]])
+  conversations = new Map([[CONVERSATION.id, structuredClone(CONVERSATION)]])
 }
 resetApi()
 

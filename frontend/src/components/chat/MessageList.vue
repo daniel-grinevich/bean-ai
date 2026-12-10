@@ -24,7 +24,13 @@ const virtualizer = useVirtualizer(
     paddingEnd: 24,
   })),
 )
-const items = computed(() => virtualizer.value.getVirtualItems())
+// Each visible row with its message (an index past the end is skipped rather than asserted).
+const rows = computed(() =>
+  virtualizer.value.getVirtualItems().flatMap((item) => {
+    const message = props.messages[item.index]
+    return message ? [{ item, message }] : []
+  }),
+)
 
 function measure(el: unknown) {
   if (el instanceof Element) virtualizer.value.measureElement(el)
@@ -84,18 +90,14 @@ defineExpose({ scrollToBottom })
         :style="{ height: `${virtualizer.getTotalSize()}px` }"
       >
         <div
-          v-for="item in items"
-          :key="item.key as string"
+          v-for="{ item, message } in rows"
+          :key="String(item.key)"
           :ref="measure"
           :data-index="item.index"
           class="absolute inset-x-4 top-0 pb-6"
           :style="{ transform: `translateY(${item.start}px)` }"
         >
-          <ChatMessage
-            :message="messages[item.index]!"
-            :can-retry="canRetry"
-            @retry="emit('retry', $event)"
-          />
+          <ChatMessage :message="message" :can-retry="canRetry" @retry="emit('retry', $event)" />
         </div>
       </div>
     </div>

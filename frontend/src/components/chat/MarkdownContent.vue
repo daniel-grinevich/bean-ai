@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useThrottledValue } from '@tanstack/vue-pacer'
 import { useClipboard } from '@vueuse/core'
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { toast } from 'vue-sonner'
 import { ChevronRight } from '@lucide/vue'
 import DataTable from '@/components/DataTable.vue'
@@ -20,12 +20,13 @@ const segments = computed(() => {
   return toSegments(source.value)
 })
 
-onMounted(loadHighlighter)
+// Shiki loads in the background; segments re-render when it's ready. Not DOM work, so no onMounted.
+void loadHighlighter()
 
 const { copy } = useClipboard({ legacy: true })
 async function onClick(e: MouseEvent) {
-  const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-copy]')
-  if (!button) return
+  const button = e.target instanceof Element ? e.target.closest('[data-copy]') : null
+  if (!(button instanceof HTMLButtonElement)) return
   const code = button.closest('.code-block')?.querySelector('pre')?.textContent ?? ''
   await copy(code)
   button.textContent = 'Copied'

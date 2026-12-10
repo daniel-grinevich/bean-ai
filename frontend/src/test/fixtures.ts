@@ -1,6 +1,10 @@
-// Canned API data for tests, shaped like the backend's responses (ids are UUIDs, times ISO 8601).
+// Canned API data for tests, typed by the API schemas so they can't drift from them.
+import type { AgentList } from '@/schemas/agent'
+import type { Conversation } from '@/schemas/conversation'
+import type { Health } from '@/schemas/health'
+import type { ModelList } from '@/schemas/model'
 
-export const MODELS = {
+export const MODELS: ModelList = {
   default: 'claude-sonnet-5',
   models: [
     { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', provider: 'anthropic', available: true },
@@ -9,7 +13,7 @@ export const MODELS = {
   ],
 }
 
-export const AGENTS = {
+export const AGENTS: AgentList = {
   default: 'bean',
   agents: [
     { id: 'bean', description: 'Ops assistant for the coffee-machine fleet' },
@@ -17,9 +21,9 @@ export const AGENTS = {
   ],
 }
 
-export const HEALTH = { status: 'ok', model: 'claude-sonnet-5' }
+export const HEALTH: Health = { status: 'ok', model: 'claude-sonnet-5' }
 
-export const CONVERSATION = {
+export const CONVERSATION: Conversation = {
   id: '0b7d5c1e-3f7a-4c2b-9a51-1d2e3f4a5b6c',
   title: 'Which machines are offline?',
   updated_at: '2026-12-09T09:30:00Z',
