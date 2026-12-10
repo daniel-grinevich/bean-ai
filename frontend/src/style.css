@@ -2,6 +2,9 @@
 
 @import 'tailwindcss';
 @import 'tw-animate-css';
+/* The shadcn-vue style's variants (data-open, data-checked, ... mapped onto reka-ui's data-state)
+   and utilities (cn-*). The generated components in components/ui rely on them. */
+@import 'shadcn-vue/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
 
