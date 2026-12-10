@@ -116,7 +116,10 @@ createServer(async (req, res) => {
       : json(res, 404, { detail: 'Conversation not found' })
   }
   if (req.method === 'POST' && url.pathname === '/api/chat') {
-    const { message, conversation_id, model = MODELS.default } = await readBody(req)
+    const body = await readBody(req)
+    const { message, conversation_id } = body
+    // Like the backend: an omitted or null model means the default.
+    const model = body.model ?? MODELS.default
     if (!message?.trim()) return json(res, 422, { detail: 'message is required' })
     if (!MODELS.models.some((m) => m.id === model))
       return json(res, 422, { detail: `Unknown model '${model}'` })
