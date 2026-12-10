@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/vue'
+import { screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -44,6 +44,24 @@ describe('ConversationSidebar', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('database is down')
     await userEvent.click(screen.getByRole('button', { name: /try again/i }))
     expect(await screen.findByText('No conversations yet.')).toBeInTheDocument()
+  })
+
+  it('deletes a conversation after confirming', async () => {
+    let deleted: string | null = null
+    server.use(
+      http.delete('/api/conversations/:id', ({ params }) => {
+        deleted = String(params.id)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await renderWithApp(inProvider(true))
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Options for ${CONVERSATION.title}` }),
+    )
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(deleted).toBe(CONVERSATION.id))
   })
 
   it('takes a collapsed sidebar out of the tab order', async () => {

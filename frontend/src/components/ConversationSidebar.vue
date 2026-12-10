@@ -60,10 +60,18 @@ watch(
   () => setOpenMobile(false),
 )
 
+// The dialog's open state is kept apart from the conversation it asks about: AlertDialogAction
+// closes the dialog before its own click handler runs, so clearing the target on close would make
+// "Delete" do nothing.
 const pendingDelete = ref<ConversationSummary | null>(null)
+const confirmOpen = ref(false)
+function askDelete(conversation: ConversationSummary) {
+  pendingDelete.value = conversation
+  confirmOpen.value = true
+}
 function confirmDelete() {
   if (pendingDelete.value) remove.mutate(pendingDelete.value.id)
-  pendingDelete.value = null
+  confirmOpen.value = false
 }
 
 const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
@@ -126,7 +134,7 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
                         </SidebarMenuAction>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem variant="destructive" @select="pendingDelete = c">
+                        <DropdownMenuItem variant="destructive" @select="askDelete(c)">
                           <Trash2 /> Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -140,7 +148,7 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
       </SidebarGroup>
     </SidebarContent>
 
-    <AlertDialog :open="!!pendingDelete" @update:open="(open) => !open && (pendingDelete = null)">
+    <AlertDialog v-model:open="confirmOpen">
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
