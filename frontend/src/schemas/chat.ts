@@ -1,5 +1,5 @@
-// POST /api/chat: the request (backend/src/bean_ai_backend/schemas/chat.py) and the server-sent
-// events in its response (backend/src/bean_ai_backend/services/chat.py).
+// POST /api/chat: the request (backend/src/bean_ai_backend/chat/schemas.py) and the server-sent
+// events in its response (backend/src/bean_ai_backend/chat/service.py).
 import * as z from 'zod/mini'
 
 export const MESSAGE_MAX_LENGTH = 8000

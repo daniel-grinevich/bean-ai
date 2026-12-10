@@ -1,4 +1,4 @@
-// Mirrors backend/src/bean_ai_backend/schemas/models.py (Provider is agent/registry.py's Literal).
+// Mirrors backend/src/bean_ai_backend/agents/schemas.py (Provider is agents/llms.py's Literal).
 import * as z from 'zod/mini'
 
 export const modelProvider = z.enum(['anthropic', 'openrouter'])

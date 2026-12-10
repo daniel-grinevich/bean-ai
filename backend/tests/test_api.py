@@ -7,8 +7,8 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 
-from bean_ai_backend.agent.factory import MissingApiKey, build_model, get_agent
-from bean_ai_backend.config import agents, registry, settings
+from bean_ai_backend.agents.factory import MissingApiKey, build_model, get_agent
+from bean_ai_backend.core.config import agents, model_registry, settings
 
 CLAUDE = "claude-sonnet-5"
 DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
@@ -32,7 +32,7 @@ async def echo(messages: list[ModelMessage], info: AgentInfo):
 def test_health_reports_default_model(client: TestClient) -> None:
     assert client.get("/api/health").json() == {
         "status": "ok",
-        "model": registry.default,
+        "model": model_registry.default,
     }
 
 
@@ -70,11 +70,11 @@ def test_models_availability_follows_keys(
 def test_build_model_routes_by_provider(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     monkeypatch.setattr(settings, "open_router_key", "test-key")
-    claude = build_model(registry.get(CLAUDE))
+    claude = build_model(model_registry.get(CLAUDE))
     assert isinstance(claude, AnthropicModel)
     assert claude.model_name == "claude-sonnet-5"
-    assert claude.settings == {"max_tokens": 8192}
-    glm = build_model(registry.get("z-ai/glm-5.3"))
+    assert claude.settings == model_registry.get(CLAUDE).settings
+    glm = build_model(model_registry.get("z-ai/glm-5.3"))
     assert isinstance(glm, OpenRouterModel)
     assert glm.model_name == "z-ai/glm-5.3"
 
@@ -92,7 +92,7 @@ def test_missing_key_names_the_right_variable(
     assert events(res.text)[-1] == (
         "error",
         {
-            "message": f"{env_var} is not set, so Bean can't reach {registry.get(model_id).label}."
+            "message": f"{env_var} is not set, so Bean can't reach {model_registry.get(model_id).label}."
         },
     )
 
@@ -122,7 +122,7 @@ def test_chat_uses_requested_agent(
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     # Senior Dev Daniel refuses to run without the Forgejo settings, so its error event proves it was picked.
-    with get_agent(agents.default, registry.default).override(
+    with get_agent(agents.default, model_registry.default).override(
         model=FunctionModel(stream_function=echo)
     ):
         res = client.post("/api/chat", json={"message": "hello", "agent": agent_id})
@@ -145,7 +145,7 @@ def test_chat_uses_requested_model_and_records_it(
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     monkeypatch.setattr(settings, "open_router_key", "test-key")
-    expected = model_id or registry.default
+    expected = model_id or model_registry.default
     # Fail if the wrong agent is used: only the expected one gets the fake model.
     with get_agent(agents.default, expected).override(
         model=FunctionModel(stream_function=echo)

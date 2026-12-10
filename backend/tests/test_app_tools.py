@@ -21,12 +21,14 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from bean_ai_backend.agent.deps import AgentDeps
-from bean_ai_backend.agent.errors import AgentUnavailable
-from bean_ai_backend.agent.tools.apps import AppPlatform
-from bean_ai_backend.agent.tools.engineering import MAX_BYTES
-from bean_ai_backend.services import app_requests, pull_requests, users
-from bean_ai_backend.services.users import User
+from bean_ai_backend.agents.deps import AgentDeps
+from bean_ai_backend.agents.errors import AgentUnavailable
+from bean_ai_backend.agents.tools.apps import AppPlatform
+from bean_ai_backend.agents.tools.engineering import MAX_BYTES
+from bean_ai_backend.apps import service as app_requests
+from bean_ai_backend.pull_requests import service as pull_requests
+from bean_ai_backend.users import service as users
+from bean_ai_backend.users.service import User
 
 pytestmark = pytest.mark.anyio
 
@@ -74,7 +76,7 @@ def fake() -> FakeForgejo:
 
 
 class FakeDb:
-    """Stands in for services.* (bean-users' functions): records calls in the shared log."""
+    """Stands in for the *.service modules (bean-users' functions): records calls in the shared log."""
 
     def __init__(self, log: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
         self.log = log
@@ -82,8 +84,10 @@ class FakeDb:
         # name -> the exception that function raises.
         self.failing: dict[str, Exception] = {}
         self.row_id = UUID("0123abcd-0000-4000-8000-000000000000")
-        for module in (app_requests, pull_requests):
-            prefix = module.__name__.rsplit(".", 1)[1]
+        for prefix, module in (
+            ("app_requests", app_requests),
+            ("pull_requests", pull_requests),
+        ):
             # The real ones return the inserted row; the tools only use its id.
             monkeypatch.setattr(
                 module,

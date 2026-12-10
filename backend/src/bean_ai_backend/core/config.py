@@ -4,8 +4,8 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .agent.agent_registry import load_agents
-from .agent.registry import Provider, load_registry
+from ..agents.llms import Provider, load_registry
+from ..agents.registry import load_agents
 
 
 # Reads values from environment variables or backend/.env (ANTHROPIC_API_KEY=..., OPEN_ROUTER_KEY=...).
@@ -50,5 +50,5 @@ class Settings(BaseSettings):
 
 settings = Settings()
 # Loaded at import so a bad models or agents file stops the server at startup instead of on the first chat.
-registry = load_registry(settings.models_file, settings.agent_model)
+model_registry = load_registry(settings.models_file, settings.agent_model)
 agents = load_agents(settings.default_agent)

@@ -1,4 +1,4 @@
-// Mirrors backend/src/bean_ai_backend/schemas/conversations.py. Responses are parsed with these at
+// Mirrors backend/src/bean_ai_backend/conversations/schemas.py. Responses are parsed with these at
 // the API boundary (lib/apiClient.ts); the TS types are inferred from them.
 import * as z from 'zod/mini'
 

@@ -11,7 +11,7 @@ from pydantic_ai import Agent, models
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 
-from bean_ai_backend.config import agents, registry
+from bean_ai_backend.core.config import agents, model_registry
 
 
 def sse_body(text: str) -> bytes:
@@ -98,7 +98,7 @@ async def test_claude_turns_round_trip_through_the_sdk(
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
         max_retries=0,
     )
-    entry = registry.get("claude-sonnet-5")
+    entry = model_registry.get("claude-sonnet-5")
     model = AnthropicModel(
         entry.model,
         provider=AnthropicProvider(anthropic_client=client),
@@ -120,5 +120,5 @@ async def test_claude_turns_round_trip_through_the_sdk(
     body = requests_seen[1]
     assert body["model"] == "claude-sonnet-5"
     assert body["stream"] is True
-    assert body["max_tokens"] == 8192
+    assert body["max_tokens"] == entry.settings["max_tokens"]
     assert [m["role"] for m in body["messages"]] == ["user", "assistant", "user"]

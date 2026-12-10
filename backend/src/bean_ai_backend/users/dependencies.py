@@ -16,8 +16,8 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from .db.pool import PoolDep
-from .services.users import User, upsert_from_identity
+from ..core.database import PoolDep
+from .service import User, upsert_from_identity
 
 logger = logging.getLogger("bean")
 

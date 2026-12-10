@@ -23,7 +23,7 @@ class AgentEntry(AgentSpec):
             )
         if self.instructions is not None:
             raise ValueError(
-                "`instructions` can't be set here: they live in agent/instructions/<id>.md"
+                "`instructions` can't be set here: they live in agents/instructions/<id>.md"
             )
         return self
 

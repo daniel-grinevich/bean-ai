@@ -10,11 +10,11 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 from pydantic_ai.settings import ModelSettings
 
-from ..config import agents, registry, settings
-from .agent_registry import load_instructions
+from ..core.config import agents, model_registry, settings
 from .deps import AgentDeps
 from .errors import AgentUnavailable
-from .registry import KEY_ENV_VARS, ModelEntry
+from .llms import KEY_ENV_VARS, ModelEntry
+from .registry import load_instructions
 from .tools import CAPABILITY_TYPES
 
 # Checked at import, so a misspelled capability or an agent without instructions stops the server
@@ -55,7 +55,7 @@ def get_agent(agent_id: str, model_id: str) -> Agent[AgentDeps, str]:
     agent_entry = agents.get(agent_id)
     if agent_entry is None:
         raise KeyError(agent_id)
-    model_entry = registry.get(model_id)
+    model_entry = model_registry.get(model_id)
     if model_entry is None:
         raise KeyError(model_id)
     model = build_model(model_entry)

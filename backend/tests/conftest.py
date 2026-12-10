@@ -11,13 +11,13 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic_ai import models
 from pytest_postgresql import factories
 
-from bean_ai_backend.agent.deps import AgentDeps
-from bean_ai_backend.agent.factory import get_agent
-from bean_ai_backend.config import settings
+from bean_ai_backend.agents.deps import AgentDeps
+from bean_ai_backend.agents.factory import get_agent
+from bean_ai_backend.code_repos import RepoSource
+from bean_ai_backend.core.config import settings
 from bean_ai_backend.db.migrate import migrate
 from bean_ai_backend.forgejo import ForgejoClient
-from bean_ai_backend.repos import RepoSource
-from bean_ai_backend.services.users import User
+from bean_ai_backend.users.service import User
 
 # Tests never send traces, even with OTEL_EXPORTER_OTLP_ENDPOINT in the shell or backend/.env.
 # This runs before any test module imports bean_ai_backend.main, which is where tracing is set up.

@@ -3,12 +3,12 @@ import json
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from ..config import agents, registry
-from ..db.pool import PoolDep
-from ..identity import CurrentUserDep
-from ..schemas.chat import ChatRequest
-from ..services.chat import open_conversation, run_turn
-from ..services.store import ConversationNotFound
+from ..conversations.service import ConversationNotFound
+from ..core.config import agents, model_registry
+from ..core.database import PoolDep
+from ..users.dependencies import CurrentUserDep
+from .schemas import ChatRequest
+from .service import open_conversation, run_turn
 
 router = APIRouter()
 
@@ -18,7 +18,7 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-# Streams the reply as server-sent events (see services.chat.run_turn for the sequence).
+# Streams the reply as server-sent events (see chat.service.run_turn for the sequence).
 @router.post("/chat")
 async def chat(
     req: ChatRequest, user: CurrentUserDep, pool: PoolDep
@@ -36,7 +36,7 @@ async def chat(
         conv,
         req.message,
         req.agent or agents.default,
-        req.model or registry.default,
+        req.model or model_registry.default,
     )
     return StreamingResponse(
         (sse(event, data) async for event, data in turn),
