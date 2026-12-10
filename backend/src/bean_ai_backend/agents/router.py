@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from ..core.config import agents, registry, settings
+from ..core.config import agents, model_registry, settings
 from .schemas import AgentInfo, AgentList, ModelInfo, ModelList
 
 router = APIRouter()
@@ -23,7 +23,7 @@ async def list_agents() -> AgentList:
 @router.get("/models")
 async def list_models() -> ModelList:
     return ModelList(
-        default=registry.default,
+        default=model_registry.default,
         models=[
             ModelInfo(
                 id=m.id,
@@ -31,6 +31,6 @@ async def list_models() -> ModelList:
                 provider=m.provider,
                 available=bool(settings.api_key(m.provider)),
             )
-            for m in registry.enabled()
+            for m in model_registry.enabled()
         ],
     )

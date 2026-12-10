@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..core.config import agents, registry
+from ..core.config import agents, model_registry
 
 
 class ChatRequest(BaseModel):
@@ -17,7 +17,7 @@ class ChatRequest(BaseModel):
     @field_validator("model")
     @classmethod
     def _known_model(cls, value: str | None) -> str | None:
-        if value is not None and registry.get(value) is None:
+        if value is not None and model_registry.get(value) is None:
             raise ValueError(f"Unknown model {value!r}; see /api/models")
         return value
 

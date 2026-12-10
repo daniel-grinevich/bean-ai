@@ -6,7 +6,7 @@ import pytest
 
 from bean_ai_backend.agents import prompt_sync
 from bean_ai_backend.agents.registry import load_instructions
-from bean_ai_backend.core.config import agents, registry, settings
+from bean_ai_backend.core.config import agents, model_registry, settings
 
 
 class FakePhoenix:
@@ -65,7 +65,7 @@ def test_creates_a_tagged_prompt_per_agent_from_its_instructions_file(
     instructions = load_instructions(agents.agents)
     for agent_id, text in instructions.items():
         assert phoenix.tagged_text(agent_id, "local") == text
-    default_model = registry.get(registry.default)
+    default_model = model_registry.get(model_registry.default)
     [version, *_] = phoenix.versions.values()
     assert version["model_name"] == default_model.model
     assert version["template_format"] == "NONE"
@@ -84,7 +84,7 @@ def test_a_second_sync_with_no_changes_adds_no_versions(
 def test_changed_text_adds_a_version_and_moves_the_tag(
     phoenix: FakePhoenix, client: httpx.Client
 ) -> None:
-    model = registry.get(registry.default)
+    model = model_registry.get(model_registry.default)
     assert prompt_sync.sync_prompt(client, "bean", "v1", model, "local") == "created"
     assert prompt_sync.sync_prompt(client, "bean", "v2", model, "local") == "updated"
     assert prompt_sync.sync_prompt(client, "bean", "v2", model, "local") == "unchanged"
@@ -96,7 +96,7 @@ def test_changed_text_adds_a_version_and_moves_the_tag(
 def test_each_environment_has_its_own_tag(
     phoenix: FakePhoenix, client: httpx.Client
 ) -> None:
-    model = registry.get(registry.default)
+    model = model_registry.get(model_registry.default)
     prompt_sync.sync_prompt(client, "bean", "old", model, "production")
     prompt_sync.sync_prompt(client, "bean", "new", model, "local")
 

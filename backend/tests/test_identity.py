@@ -7,7 +7,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from bean_ai_backend.agents.factory import get_agent
 from bean_ai_backend.conversations import service as store
-from bean_ai_backend.core.config import agents, registry, settings
+from bean_ai_backend.core.config import agents, model_registry, settings
 
 BOB = {"X-Forwarded-User": "bob-sub", "X-Forwarded-Email": "bob@example.com"}
 
@@ -41,7 +41,7 @@ def chat(client: TestClient, message: str, **kwargs) -> list[tuple[str, dict]]:
 @pytest.fixture
 def fake_model(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
-    with get_agent(agents.default, registry.default).override(
+    with get_agent(agents.default, model_registry.default).override(
         model=FunctionModel(stream_function=echo)
     ):
         yield

@@ -3,7 +3,8 @@ name = "bean-ai-backend"
 version = "0.1.0"
 description = "Bean AI agent backend"
 authors = [
-    { name = "daniel-grinevich", email = "danielvgrinevich@gmail.com" }
+    { name = "daniel-grinevich", email = "danielvgrinevich@gmail.com" },
+    { name = 'james-ridgeway', email = "jaridgeway@gmail.com"}
 ]
 requires-python = ">=3.13"
 dependencies = [

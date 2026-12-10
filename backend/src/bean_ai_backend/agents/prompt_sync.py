@@ -1,21 +1,10 @@
-"""Push each agent's instructions to Phoenix as a prompt, so they can be viewed and tried there.
-
-Git is the source of truth: agents/instructions/<id>.md becomes the Phoenix prompt <id>. The
-version tagged with ENVIRONMENT (local, production, ...) is the one that environment runs. When the
-file's text or the default model differs from that version, a new version is added and the tag
-moves to it; otherwise nothing changes. The app itself never reads prompts from Phoenix.
-
-Run on deploy, or by hand: `uv run python -m bean_ai_backend.agents.prompt_sync`.
-Fails closed: any agent that can't be synced is logged and the exit code is 1.
-"""
-
 import logging
 import sys
 from typing import Any, Literal
 
 import httpx
 
-from ..core.config import agents, registry, settings
+from ..core.config import agents, model_registry, settings
 from .llms import ModelEntry, Provider
 from .registry import load_instructions
 
@@ -23,8 +12,6 @@ logger = logging.getLogger("bean.prompt_sync")
 
 Outcome = Literal["created", "updated", "unchanged"]
 
-# Phoenix's name for each provider and the invocation parameters it expects. OpenRouter speaks
-# the OpenAI API, so its models are recorded as OpenAI models.
 PHOENIX_PROVIDERS: dict[Provider, str] = {
     "anthropic": "ANTHROPIC",
     "openrouter": "OPENAI",
@@ -84,7 +71,7 @@ def sync_prompt(
 
 def sync_prompts(client: httpx.Client, tag: str) -> bool:
     """Sync every agent in agents.yaml. Returns False if any agent failed."""
-    model = registry.get(registry.default)
+    model = model_registry.get(model_registry.default)
     assert model is not None  # the registry checks its default at load
     ok = True
     for agent_id, text in load_instructions(agents.agents).items():

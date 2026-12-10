@@ -12,7 +12,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from bean_ai_backend import main
 from bean_ai_backend.agents.factory import get_agent
-from bean_ai_backend.core.config import agents, registry, settings
+from bean_ai_backend.core.config import agents, model_registry, settings
 from bean_ai_backend.core.observability import build_tracer_provider, setup_tracing
 
 
@@ -26,7 +26,7 @@ def test_app_starts_and_serves_a_chat_without_an_endpoint(
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     assert main.tracer_provider is None
 
-    agent = get_agent(agents.default, registry.default)
+    agent = get_agent(agents.default, model_registry.default)
     with agent.override(model=FunctionModel(stream_function=echo)):
         res = client.post("/api/chat", json={"message": "hello"})
 

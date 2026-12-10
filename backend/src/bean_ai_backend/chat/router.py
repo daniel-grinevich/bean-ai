@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from ..conversations.service import ConversationNotFound
-from ..core.config import agents, registry
+from ..core.config import agents, model_registry
 from ..core.database import PoolDep
 from ..users.dependencies import CurrentUserDep
 from .schemas import ChatRequest
@@ -36,7 +36,7 @@ async def chat(
         conv,
         req.message,
         req.agent or agents.default,
-        req.model or registry.default,
+        req.model or model_registry.default,
     )
     return StreamingResponse(
         (sse(event, data) async for event, data in turn),
