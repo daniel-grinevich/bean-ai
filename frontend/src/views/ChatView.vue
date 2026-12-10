@@ -5,7 +5,16 @@ import AppHeader from '@/components/AppHeader.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import EmptyState from '@/components/chat/EmptyState.vue'
 import MessageList from '@/components/chat/MessageList.vue'
+import { MessageSquareWarning } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import ConversationSkeleton from '@/components/shared/skeletons/ConversationSkeleton.vue'
 import { useConversation } from '@/composables/useConversations'
@@ -79,22 +88,25 @@ watch(
       <ConversationSkeleton class="mx-auto w-full max-w-3xl flex-1 px-4 py-6" />
     </template>
     <template #error="{ error, retry }">
-      <div class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-        <p class="font-medium">
-          {{ notFound ? 'Conversation not found' : "Couldn't load this conversation" }}
-        </p>
-        <p class="max-w-sm text-sm text-muted-foreground">
-          {{
-            notFound
-              ? 'It may have been deleted, or the server restarted (history is kept in memory).'
-              : error.message
-          }}
-        </p>
-        <div class="flex gap-2">
+      <Empty class="flex-1">
+        <EmptyHeader>
+          <EmptyMedia variant="icon"><MessageSquareWarning /></EmptyMedia>
+          <EmptyTitle>
+            {{ notFound ? 'Conversation not found' : "Couldn't load this conversation" }}
+          </EmptyTitle>
+          <EmptyDescription>
+            {{
+              notFound
+                ? 'It may have been deleted, or the server restarted (history is kept in memory).'
+                : error.message
+            }}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent class="flex-row justify-center">
           <Button v-if="!notFound" variant="outline" @click="retry">Try again</Button>
           <Button @click="router.push('/')">New chat</Button>
-        </div>
-      </div>
+        </EmptyContent>
+      </Empty>
     </template>
     <template #default="{ data }">
       <MessageList

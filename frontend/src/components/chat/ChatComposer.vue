@@ -6,6 +6,7 @@ import { useDebouncer } from '@tanstack/vue-pacer'
 import { computed, nextTick, ref, watch } from 'vue'
 import * as z from 'zod/mini'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import AgentPicker from '@/components/chat/AgentPicker.vue'
@@ -121,7 +122,7 @@ defineExpose({
                   <Square class="fill-current" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Stop <kbd class="ml-1 opacity-70">Esc</kbd></TooltipContent>
+              <TooltipContent>Stop <Kbd class="ml-1">Esc</Kbd></TooltipContent>
             </Tooltip>
             <Tooltip v-else>
               <TooltipTrigger as-child>
@@ -135,10 +136,9 @@ defineExpose({
                   <ArrowUp />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent
-                >Send
-                <kbd class="ml-1 opacity-70">{{ ui.enterToSend ? '↵' : '⌘↵' }}</kbd></TooltipContent
-              >
+              <TooltipContent>
+                Send <Kbd class="ml-1">{{ ui.enterToSend ? '↵' : '⌘↵' }}</Kbd>
+              </TooltipContent>
             </Tooltip>
           </div>
         </div>
@@ -155,9 +155,9 @@ defineExpose({
             </p>
           </div>
           <p id="composer-hint" class="hidden text-right sm:block">
-            <template v-if="ui.enterToSend"><kbd>↵</kbd> send · <kbd>⇧↵</kbd> newline</template>
-            <template v-else><kbd>⌘↵</kbd> send · <kbd>↵</kbd> newline</template>
-            · <kbd>/</kbd> focus · <kbd>⌘K</kbd> new chat
+            <template v-if="ui.enterToSend"><Kbd>↵</Kbd> send · <Kbd>⇧↵</Kbd> newline</template>
+            <template v-else><Kbd>⌘↵</Kbd> send · <Kbd>↵</Kbd> newline</template>
+            · <Kbd>/</Kbd> focus · <Kbd>⌘K</Kbd> new chat
           </p>
         </div>
       </template>

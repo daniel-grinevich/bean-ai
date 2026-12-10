@@ -3,6 +3,7 @@ import { Monitor, Moon, PanelLeft, Settings, Sun } from '@lucide/vue'
 import { computed } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,7 +39,7 @@ const status = computed(() => {
           <PanelLeft />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>Toggle sidebar <kbd class="ml-1 opacity-70">⌘B</kbd></TooltipContent>
+      <TooltipContent>Toggle sidebar <Kbd class="ml-1">⌘B</Kbd></TooltipContent>
     </Tooltip>
 
     <h1 class="min-w-0 flex-1 truncate text-sm font-medium">

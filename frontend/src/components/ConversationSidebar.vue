@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,7 +53,7 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
     <div class="flex items-center gap-2 p-3" :class="{ 'pr-14': inSheet }">
       <Button variant="outline" class="flex-1 justify-start" @click="emit('newChat')">
         <SquarePen /> New chat
-        <kbd v-if="!inSheet" class="ml-auto text-[10px] text-muted-foreground">⌘K</kbd>
+        <Kbd v-if="!inSheet" class="ml-auto">⌘K</Kbd>
       </Button>
     </div>
     <Separator />
