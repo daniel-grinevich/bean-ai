@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { Ellipsis, MessageSquare, SquarePen, Trash2 } from '@lucide/vue'
 import { formatTimeAgo } from '@vueuse/core'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import AsyncState from '@/components/shared/AsyncState.vue'
+import ErrorState from '@/components/shared/ErrorState.vue'
+import ListSkeleton from '@/components/shared/skeletons/ListSkeleton.vue'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,105 +23,132 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Separator } from '@/components/ui/separator'
-import { Skeleton } from '@/components/ui/skeleton'
-import type { ConversationSummary } from '@/types/conversation'
-import { useConversations, useDeleteConversation } from '@/composables/useConversations'
-import { useChatStore } from '@/stores/chat'
+import { Kbd } from '@/components/ui/kbd'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarSeparator,
+  useSidebar,
+} from '@/components/ui/sidebar'
+import {
+  useConversations,
+  useCurrentConversationId,
+  useDeleteConversation,
+} from '@/composables/useConversations'
+import type { ConversationSummary } from '@/schemas/conversation'
 
-defineProps<{ inSheet?: boolean }>()
-const emit = defineEmits<{ navigate: []; newChat: [] }>()
+const emit = defineEmits<{ newChat: [] }>()
 
-const chat = useChatStore()
+const { open, isMobile, setOpenMobile } = useSidebar()
+const route = useRoute()
+const currentId = useCurrentConversationId()
 const conversations = useConversations()
 const remove = useDeleteConversation()
 
+// On a phone the sidebar is a sheet over the page: close it whenever the page changes (a new chat
+// or a conversation picked from it).
+watch(
+  () => route.fullPath,
+  () => setOpenMobile(false),
+)
+
+// The dialog's open state is kept apart from the conversation it asks about: AlertDialogAction
+// closes the dialog before its own click handler runs, so clearing the target on close would make
+// "Delete" do nothing.
 const pendingDelete = ref<ConversationSummary | null>(null)
+const confirmOpen = ref(false)
+function askDelete(conversation: ConversationSummary) {
+  pendingDelete.value = conversation
+  confirmOpen.value = true
+}
 function confirmDelete() {
   if (pendingDelete.value) remove.mutate(pendingDelete.value.id)
-  pendingDelete.value = null
+  confirmOpen.value = false
 }
 
 const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
 </script>
 
 <template>
-  <nav class="flex h-full min-h-0 flex-col" aria-label="Conversations">
-    <div class="flex items-center gap-2 p-3" :class="{ 'pr-14': inSheet }">
-      <Button variant="outline" class="flex-1 justify-start" @click="emit('newChat')">
+  <!-- Collapsed on desktop it slides off screen; inert keeps its links out of the tab order. -->
+  <Sidebar :inert="(!isMobile && !open) || undefined">
+    <SidebarHeader>
+      <Button variant="outline" class="justify-start" @click="emit('newChat')">
         <SquarePen /> New chat
-        <kbd v-if="!inSheet" class="ml-auto text-[10px] text-muted-foreground">⌘K</kbd>
+        <Kbd v-if="!isMobile" class="ml-auto">⌘K</Kbd>
       </Button>
-    </div>
-    <Separator />
-    <ScrollArea class="min-h-0 flex-1">
-      <div class="p-2">
-        <p class="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">Recent</p>
-
-        <div
-          v-if="conversations.isPending.value"
-          class="space-y-2 p-2"
-          aria-label="Loading conversations"
-        >
-          <Skeleton v-for="i in 5" :key="i" class="h-8 w-full" />
-        </div>
-
-        <div
-          v-else-if="conversations.isError.value"
-          class="space-y-2 px-2 py-3 text-sm text-muted-foreground"
-        >
-          <p>Couldn't load conversations.</p>
-          <Button size="sm" variant="outline" @click="conversations.refetch()">Try again</Button>
-        </div>
-
-        <p
-          v-else-if="!conversations.data.value?.length"
-          class="px-2 py-3 text-sm text-muted-foreground"
-        >
-          No conversations yet.
-        </p>
-
-        <ul v-else class="space-y-0.5">
-          <li v-for="c in conversations.data.value" :key="c.id" class="group/item relative">
-            <RouterLink
-              :to="`/c/${c.id}`"
-              class="flex items-center gap-2 rounded-lg py-2 pr-9 pl-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              :class="{ 'bg-muted font-medium': chat.currentConversationId === c.id }"
-              :aria-current="chat.currentConversationId === c.id ? 'page' : undefined"
-              @click="emit('navigate')"
+    </SidebarHeader>
+    <SidebarSeparator class="mx-0" />
+    <SidebarContent>
+      <SidebarGroup>
+        <SidebarGroupLabel>Recent</SidebarGroupLabel>
+        <SidebarGroupContent>
+          <nav aria-label="Conversations">
+            <AsyncState
+              :data="conversations.data.value"
+              :loading="conversations.isLoading.value"
+              :error="conversations.error.value"
+              @retry="conversations.refetch()"
             >
-              <MessageSquare class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span class="min-w-0 flex-1">
-                <span class="block truncate">{{ c.title || 'Untitled' }}</span>
-                <span class="block text-xs font-normal text-muted-foreground">{{
-                  timeAgo(c.updated_at)
-                }}</span>
-              </span>
-            </RouterLink>
-            <DropdownMenu>
-              <DropdownMenuTrigger as-child>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  class="absolute top-1/2 right-1.5 -translate-y-1/2 opacity-100 group-hover/item:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 md:opacity-0"
-                  :aria-label="`Options for ${c.title || 'conversation'}`"
-                >
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem variant="destructive" @select="pendingDelete = c">
-                  <Trash2 /> Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </li>
-        </ul>
-      </div>
-    </ScrollArea>
+              <template #loading>
+                <ListSkeleton class="p-2" aria-label="Loading conversations" />
+              </template>
+              <template #error="{ error, retry }">
+                <ErrorState :error="error" title="Couldn't load conversations" @retry="retry" />
+              </template>
+              <template #empty>
+                <p class="px-2 py-3 text-sm text-muted-foreground">No conversations yet.</p>
+              </template>
+              <template #default="{ data }">
+                <SidebarMenu>
+                  <SidebarMenuItem v-for="c in data" :key="c.id">
+                    <SidebarMenuButton as-child size="lg" :is-active="currentId === c.id">
+                      <RouterLink
+                        :to="`/c/${c.id}`"
+                        :aria-current="currentId === c.id ? 'page' : undefined"
+                      >
+                        <MessageSquare class="text-muted-foreground" aria-hidden="true" />
+                        <span class="flex min-w-0 flex-col">
+                          <span class="truncate">{{ c.title || 'Untitled' }}</span>
+                          <span class="text-xs font-normal text-muted-foreground">
+                            {{ timeAgo(c.updated_at) }}
+                          </span>
+                        </span>
+                      </RouterLink>
+                    </SidebarMenuButton>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger as-child>
+                        <SidebarMenuAction
+                          show-on-hover
+                          :aria-label="`Options for ${c.title || 'conversation'}`"
+                        >
+                          <Ellipsis />
+                        </SidebarMenuAction>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem variant="destructive" @select="askDelete(c)">
+                          <Trash2 /> Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </template>
+            </AsyncState>
+          </nav>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    </SidebarContent>
 
-    <AlertDialog :open="!!pendingDelete" @update:open="(open) => !open && (pendingDelete = null)">
+    <AlertDialog v-model:open="confirmOpen">
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
@@ -131,5 +162,5 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </nav>
+  </Sidebar>
 </template>

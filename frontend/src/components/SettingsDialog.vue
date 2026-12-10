@@ -12,20 +12,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from '@/components/ui/field'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
-import { type ThemePreference, useUiStore } from '@/stores/ui'
+import { parseTheme, type ThemePreference, themePreference, useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
 
 const settingsSchema = z.object({
-  theme: z.enum(['system', 'light', 'dark']),
+  theme: themePreference,
   enterToSend: z.boolean(),
 })
 
 const form = useForm({
-  defaultValues: { theme: ui.theme as ThemePreference, enterToSend: ui.enterToSend },
+  defaultValues: { theme: ui.theme, enterToSend: ui.enterToSend },
   validators: { onSubmit: settingsSchema },
   onSubmit: ({ value }) => {
     ui.theme = value.theme
@@ -55,45 +65,50 @@ const themes: { value: ThemePreference; label: string }[] = [
         <DialogTitle>Settings</DialogTitle>
         <DialogDescription>Saved in this browser.</DialogDescription>
       </DialogHeader>
-      <form id="settings-form" class="space-y-6" @submit.prevent="form.handleSubmit()">
-        <form.Field name="theme">
-          <template #default="{ field }">
-            <fieldset class="space-y-3">
-              <legend class="mb-3 text-sm font-medium">Theme</legend>
-              <RadioGroup
-                :model-value="field.state.value"
-                class="grid grid-cols-3 gap-2"
-                @update:model-value="(v) => field.handleChange(v as ThemePreference)"
-              >
-                <Label
-                  v-for="t in themes"
-                  :key="t.value"
-                  class="flex cursor-pointer items-center gap-2 rounded-lg border p-3 has-data-[state=checked]:border-primary"
+      <form id="settings-form" @submit.prevent="form.handleSubmit()">
+        <FieldGroup>
+          <form.Field name="theme">
+            <template #default="{ field }">
+              <FieldSet>
+                <FieldLegend variant="label">Theme</FieldLegend>
+                <RadioGroup
+                  :model-value="field.state.value"
+                  class="grid grid-cols-3 gap-2"
+                  @update:model-value="
+                    (v) => field.handleChange(parseTheme(v) ?? field.state.value)
+                  "
                 >
-                  <RadioGroupItem :value="t.value" />
-                  {{ t.label }}
-                </Label>
-              </RadioGroup>
-            </fieldset>
-          </template>
-        </form.Field>
-        <form.Field name="enterToSend">
-          <template #default="{ field }">
-            <div class="flex items-center justify-between gap-4">
-              <Label for="enter-to-send" class="flex-col items-start gap-1">
-                <span>Enter sends the message</span>
-                <span class="text-xs font-normal text-muted-foreground">
-                  Off: use ⌘/Ctrl+Enter to send and Enter for a new line.
-                </span>
-              </Label>
-              <Switch
-                id="enter-to-send"
-                :model-value="field.state.value"
-                @update:model-value="(v) => field.handleChange(v)"
-              />
-            </div>
-          </template>
-        </form.Field>
+                  <FieldLabel v-for="t in themes" :key="t.value" :for="`theme-${t.value}`">
+                    <Field orientation="horizontal">
+                      <RadioGroupItem :id="`theme-${t.value}`" :value="t.value" />
+                      <FieldContent>
+                        <FieldTitle>{{ t.label }}</FieldTitle>
+                      </FieldContent>
+                    </Field>
+                  </FieldLabel>
+                </RadioGroup>
+                <FieldError :errors="field.state.meta.errors" />
+              </FieldSet>
+            </template>
+          </form.Field>
+          <form.Field name="enterToSend">
+            <template #default="{ field }">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel for="enter-to-send">Enter sends the message</FieldLabel>
+                  <FieldDescription>
+                    Off: use ⌘/Ctrl+Enter to send and Enter for a new line.
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="enter-to-send"
+                  :model-value="field.state.value"
+                  @update:model-value="(v) => field.handleChange(v)"
+                />
+              </Field>
+            </template>
+          </form.Field>
+        </FieldGroup>
       </form>
       <DialogFooter>
         <Button variant="outline" @click="ui.settingsOpen = false">Cancel</Button>

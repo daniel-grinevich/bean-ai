@@ -2,6 +2,7 @@
 import { Coffee, Copy, RotateCcw, TriangleAlert } from '@lucide/vue'
 import { useClipboard } from '@vueuse/core'
 import { toast } from 'vue-sonner'
+import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -51,17 +52,15 @@ async function copyMessage() {
         :class="{ 'streaming-caret': message.status === 'streaming' }"
       />
 
-      <div
-        v-if="message.status === 'error'"
-        class="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-        role="alert"
-      >
-        <TriangleAlert class="size-4 shrink-0" aria-hidden="true" />
-        <span class="min-w-0 flex-1">{{ message.error || 'Something went wrong.' }}</span>
-        <Button v-if="canRetry" size="sm" variant="outline" @click="emit('retry', message.id)">
-          <RotateCcw /> Retry
-        </Button>
-      </div>
+      <Alert v-if="message.status === 'error'" variant="destructive" class="mt-2">
+        <TriangleAlert aria-hidden="true" />
+        <AlertDescription>{{ message.error || 'Something went wrong.' }}</AlertDescription>
+        <AlertAction v-if="canRetry">
+          <Button size="sm" variant="outline" @click="emit('retry', message.id)">
+            <RotateCcw /> Retry
+          </Button>
+        </AlertAction>
+      </Alert>
 
       <div
         v-if="message.status !== 'streaming' && message.content"

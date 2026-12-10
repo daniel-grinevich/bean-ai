@@ -1,8 +1,18 @@
 // Every TanStack Query key in the app. Composables read and invalidate through these, never literals.
+// Keys nest, so a prefix addresses a whole family: conversations.all matches every key below it.
 export const queryKeys = {
   health: ['health'] as const,
   models: ['models'] as const,
   agents: ['agents'] as const,
-  conversations: ['conversations'] as const,
-  conversation: (id: string) => ['conversation', id] as const,
+  conversations: {
+    all: ['conversations'] as const,
+    list: () => ['conversations', 'list'] as const,
+    detail: (id: string) => ['conversations', 'detail', id] as const,
+    // A new chat's messages, from the first send until the server gives the conversation an id.
+    draft: () => ['conversations', 'draft'] as const,
+  },
 }
+
+// The cache entry that holds a conversation's messages: its detail, or the draft for a new chat.
+export const conversationKey = (id: string | null) =>
+  id ? queryKeys.conversations.detail(id) : queryKeys.conversations.draft()

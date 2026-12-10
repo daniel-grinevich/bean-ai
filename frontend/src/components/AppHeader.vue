@@ -3,6 +3,7 @@ import { Monitor, Moon, PanelLeft, Settings, Sun } from '@lucide/vue'
 import { computed } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,15 +13,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useSidebar } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppActions } from '@/composables/useAppActions'
 import { useHealth } from '@/composables/useHealth'
-import { type ThemePreference, useUiStore } from '@/stores/ui'
+import { parseTheme, useUiStore } from '@/stores/ui'
 
 defineProps<{ title?: string }>()
 
 const ui = useUiStore()
-const { toggleSidebar } = useAppActions()
+const { toggleSidebar } = useSidebar()
 const health = useHealth()
 
 const status = computed(() => {
@@ -38,7 +39,7 @@ const status = computed(() => {
           <PanelLeft />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>Toggle sidebar <kbd class="ml-1 opacity-70">⌘B</kbd></TooltipContent>
+      <TooltipContent>Toggle sidebar <Kbd class="ml-1">⌘B</Kbd></TooltipContent>
     </Tooltip>
 
     <h1 class="min-w-0 flex-1 truncate text-sm font-medium">
@@ -67,7 +68,7 @@ const status = computed(() => {
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup
           :model-value="ui.theme"
-          @update:model-value="(v) => (ui.theme = v as ThemePreference)"
+          @update:model-value="(v) => (ui.theme = parseTheme(v) ?? ui.theme)"
         >
           <DropdownMenuRadioItem value="light"><Sun /> Light</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="dark"><Moon /> Dark</DropdownMenuRadioItem>

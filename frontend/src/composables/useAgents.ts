@@ -2,13 +2,13 @@ import { computed } from 'vue'
 import { apiClient } from '@/lib/apiClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { useUiStore } from '@/stores/ui'
-import type { AgentList } from '@/types/agent'
+import { agentList } from '@/schemas/agent'
 import { useApi } from './useApi'
 
 export function useAgents() {
   return useApi({
     queryKey: queryKeys.agents,
-    queryFn: () => apiClient<AgentList>('/api/agents'),
+    queryFn: () => apiClient('/api/agents', agentList),
     staleTime: 5 * 60_000,
   })
 }

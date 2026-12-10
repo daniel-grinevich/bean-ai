@@ -1,6 +1,7 @@
 import MarkdownIt, { type Token } from 'markdown-it'
 import type { HighlighterCore } from 'shiki/core'
 import { shallowRef } from 'vue'
+import * as z from 'zod/mini'
 
 export type TableRow = Record<string, string | number | boolean | null>
 
@@ -45,7 +46,8 @@ export function loadHighlighter() {
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
 
 md.renderer.rules.fence = (tokens, idx) => {
-  const token = tokens[idx]!
+  const token = tokens[idx]
+  if (!token) return ''
   const lang = token.info.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
   const code = token.content
   const h = highlighter.value
@@ -65,8 +67,8 @@ const defaultLinkOpen =
   md.renderer.rules.link_open ??
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
 md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
-  tokens[idx]!.attrSet('target', '_blank')
-  tokens[idx]!.attrSet('rel', 'noopener noreferrer')
+  tokens[idx]?.attrSet('target', '_blank')
+  tokens[idx]?.attrSet('rel', 'noopener noreferrer')
   return defaultLinkOpen(tokens, idx, options, env, self)
 }
 
@@ -82,7 +84,8 @@ export function toSegments(text: string): Segment[] {
   }
 
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]!
+    const token = tokens[i]
+    if (!token) continue
     if (token.type === 'table_open' && token.level === 0) {
       const end = tokens.findIndex((t, j) => j > i && t.type === 'table_close' && t.level === 0)
       if (end === -1) break // table still streaming in; wait for the rest
@@ -116,42 +119,41 @@ function markdownTable(tokens: Token[]): Segment {
     else if (t.type === 'tr_open') row = []
     else if (t.type === 'inline' && row) row.push(plainText(t))
     else if (t.type === 'tr_close' && row) {
-      if (inHead) columns.push(...row)
-      else rows.push(Object.fromEntries(columns.map((c, i) => [c, row![i] ?? ''])))
+      const cells = row
+      if (inHead) columns.push(...cells)
+      else rows.push(Object.fromEntries(columns.map((c, i) => [c, cells[i] ?? ''])))
       row = null
     }
   }
   return { kind: 'table', columns, rows, source: 'markdown' }
 }
 
-// A ```json block holding an array of flat objects becomes a table.
+// A ```json block holding a non-empty array of objects becomes a table.
+const jsonTable = z.array(z.record(z.string(), z.unknown())).check(z.minLength(1))
+
 function jsonRows(token: Token): { columns: string[]; rows: TableRow[] } | null {
   const lang = token.info.trim().toLowerCase()
   if (lang !== 'json') return null
+  let data: unknown
   try {
-    const data: unknown = JSON.parse(token.content)
-    if (!Array.isArray(data) || !data.length) return null
-    if (!data.every((r) => r && typeof r === 'object' && !Array.isArray(r))) return null
-    const columns = [...new Set(data.flatMap((r) => Object.keys(r)))]
-    const rows = data.map((r) =>
-      Object.fromEntries(
-        columns.map((c) => {
-          const v = (r as Record<string, unknown>)[c]
-          return [
-            c,
-            v === undefined || v === null
-              ? null
-              : typeof v === 'object'
-                ? JSON.stringify(v)
-                : (v as TableRow[string]),
-          ]
-        }),
-      ),
-    )
-    return { columns, rows }
+    data = JSON.parse(token.content)
   } catch {
     return null
   }
+  const parsed = z.safeParse(jsonTable, data)
+  if (!parsed.success) return null
+  const columns = [...new Set(parsed.data.flatMap((r) => Object.keys(r)))]
+  const rows = parsed.data.map((r) => Object.fromEntries(columns.map((c) => [c, cell(r[c])])))
+  return { columns, rows }
+}
+
+// A JSON value as a table cell: scalars as they are, nested objects and arrays as JSON text.
+function cell(value: unknown): TableRow[string] {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return value
+  }
+  return JSON.stringify(value)
 }
 
 // Cell text without markdown syntax (**bold**, `code`, links), so it reads and sorts cleanly.

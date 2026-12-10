@@ -11,6 +11,7 @@ import {
   useTable,
 } from '@tanstack/vue-table'
 import { computed } from 'vue'
+import { Button } from '@/components/ui/button'
 import {
   Table,
   TableBody,
@@ -90,10 +91,11 @@ function ariaSort(dir: false | 'asc' | 'desc') {
               :aria-sort="ariaSort(header.column.getIsSorted())"
               class="whitespace-nowrap"
             >
-              <button
+              <Button
                 v-if="!header.isPlaceholder"
-                type="button"
-                class="-mx-1 inline-flex items-center gap-1 rounded px-1 font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                variant="ghost"
+                size="xs"
+                class="-mx-2 font-medium"
                 @click="header.column.getToggleSortingHandler()?.($event)"
               >
                 <FlexRender :header="header" />
@@ -108,7 +110,7 @@ function ariaSort(dir: false | 'asc' | 'desc') {
                   aria-hidden="true"
                 />
                 <ArrowUpDown v-else class="size-3.5 opacity-40" aria-hidden="true" />
-              </button>
+              </Button>
             </TableHead>
           </TableRow>
         </TableHeader>

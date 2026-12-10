@@ -1,0 +1,25 @@
+// POST /api/chat: the request (backend/src/bean_ai_backend/schemas/chat.py) and the server-sent
+// events in its response (backend/src/bean_ai_backend/services/chat.py).
+import * as z from 'zod/mini'
+
+export const MESSAGE_MAX_LENGTH = 8000
+
+export const chatRequest = z.object({
+  message: z.string().check(z.minLength(1), z.maxLength(MESSAGE_MAX_LENGTH)),
+  conversation_id: z.nullable(z.uuid()),
+  model: z.nullable(z.string()),
+  agent: z.nullable(z.string()),
+})
+export type ChatRequest = z.infer<typeof chatRequest>
+
+export const streamEvent = z.discriminatedUnion('event', [
+  z.object({
+    event: z.literal('start'),
+    data: z.object({ conversation_id: z.uuid(), model: z.string() }),
+  }),
+  z.object({ event: z.literal('delta'), data: z.object({ text: z.string() }) }),
+  z.object({ event: z.literal('done'), data: z.object({}) }),
+  z.object({ event: z.literal('error'), data: z.object({ message: z.string() }) }),
+])
+export type StreamEvent = z.infer<typeof streamEvent>
+export const STREAM_EVENTS: readonly string[] = ['start', 'delta', 'done', 'error']

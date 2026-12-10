@@ -2,13 +2,13 @@ import { computed } from 'vue'
 import { apiClient } from '@/lib/apiClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { useUiStore } from '@/stores/ui'
-import type { ModelList } from '@/types/model'
+import { modelList } from '@/schemas/model'
 import { useApi } from './useApi'
 
 export function useModels() {
   return useApi({
     queryKey: queryKeys.models,
-    queryFn: () => apiClient<ModelList>('/api/models'),
+    queryFn: () => apiClient('/api/models', modelList),
     staleTime: 5 * 60_000,
   })
 }
