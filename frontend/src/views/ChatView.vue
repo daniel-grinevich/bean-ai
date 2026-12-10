@@ -22,9 +22,7 @@ const conversation = useConversation(id)
 const send = useSendMessage()
 const discardFailedTurn = useDiscardFailedTurn()
 
-const messages = computed(() =>
-  id.value ? (conversation.data.value?.messages ?? []) : chat.pendingMessages,
-)
+const messages = computed(() => conversation.data.value?.messages ?? [])
 const notFound = computed(
   () => conversation.error.value instanceof ApiError && conversation.error.value.status === 404,
 )

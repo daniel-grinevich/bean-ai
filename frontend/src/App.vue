@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useHotkey } from '@tanstack/vue-hotkeys'
 import { watch } from 'vue'
-import { useRoute } from 'vue-router'
 import ConversationSidebar from '@/components/ConversationSidebar.vue'
 import SettingsDialog from '@/components/SettingsDialog.vue'
 import {
@@ -14,19 +13,15 @@ import {
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { focusComposer, useAppActions } from '@/composables/useAppActions'
+import { useThemeClass } from '@/composables/useThemeClass'
 import { useChatStore } from '@/stores/chat'
 import { useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
 const chat = useChatStore()
-const route = useRoute()
 const { newChat, toggleSidebar, isDesktop } = useAppActions()
+useThemeClass()
 
-watch(
-  () => route.params.conversationId,
-  (id) => (chat.currentConversationId = typeof id === 'string' ? id : null),
-  { immediate: true },
-)
 watch(isDesktop, (desktop) => desktop && (ui.mobileSidebarOpen = false))
 
 // Global shortcuts. Enter/Shift+Enter live on the composer itself.

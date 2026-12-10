@@ -23,13 +23,16 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { ConversationSummary } from '@/schemas/conversation'
-import { useConversations, useDeleteConversation } from '@/composables/useConversations'
-import { useChatStore } from '@/stores/chat'
+import {
+  useConversations,
+  useCurrentConversationId,
+  useDeleteConversation,
+} from '@/composables/useConversations'
 
 defineProps<{ inSheet?: boolean }>()
 const emit = defineEmits<{ navigate: []; newChat: [] }>()
 
-const chat = useChatStore()
+const currentId = useCurrentConversationId()
 const conversations = useConversations()
 const remove = useDeleteConversation()
 
@@ -83,8 +86,8 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
             <RouterLink
               :to="`/c/${c.id}`"
               class="flex items-center gap-2 rounded-lg py-2 pr-9 pl-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              :class="{ 'bg-muted font-medium': chat.currentConversationId === c.id }"
-              :aria-current="chat.currentConversationId === c.id ? 'page' : undefined"
+              :class="{ 'bg-muted font-medium': currentId === c.id }"
+              :aria-current="currentId === c.id ? 'page' : undefined"
               @click="emit('navigate')"
             >
               <MessageSquare class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -1,28 +1,16 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
-import type { UiMessage } from '@/lib/types'
+import { computed, ref, shallowRef } from 'vue'
 
-// The conversation the user is looking at, plus the in-flight stream (if any).
+// The reply being streamed, if any: which conversation it writes to (null while a new chat has no
+// id yet) and how to stop it. Client-side coordination only: the messages live in the query cache.
 export const useChatStore = defineStore('chat', () => {
-  const currentConversationId = ref<string | null>(null)
-
-  // Messages for a brand-new chat, before the server has told us its id.
-  const pendingMessages = ref<UiMessage[]>([])
-
   const streamingConversationId = ref<string | null>(null)
-  const isStreaming = ref(false)
   const controller = shallowRef<AbortController | null>(null)
+  const isStreaming = computed(() => controller.value !== null)
 
   function stop() {
     controller.value?.abort()
   }
 
-  return {
-    currentConversationId,
-    pendingMessages,
-    streamingConversationId,
-    isStreaming,
-    controller,
-    stop,
-  }
+  return { streamingConversationId, controller, isStreaming, stop }
 })

@@ -1,6 +1,6 @@
-import { useLocalStorage, usePreferredDark } from '@vueuse/core'
+import { useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { computed, ref, watchEffect } from 'vue'
+import { ref } from 'vue'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 
@@ -15,12 +15,6 @@ export const useUiStore = defineStore('ui', () => {
   // Chosen agent id; null means the server default.
   const agent = useLocalStorage<string | null>('bean:agent', null)
   const settingsOpen = ref(false)
-
-  const prefersDark = usePreferredDark()
-  const isDark = computed(
-    () => theme.value === 'dark' || (theme.value === 'system' && prefersDark.value),
-  )
-  watchEffect(() => document.documentElement.classList.toggle('dark', isDark.value))
 
   // Unsent composer text per conversation ("new" for a chat that has no id yet).
   const drafts = useLocalStorage<Record<string, string>>('bean:drafts', {})
@@ -39,7 +33,6 @@ export const useUiStore = defineStore('ui', () => {
     sidebarOpen,
     mobileSidebarOpen,
     theme,
-    isDark,
     enterToSend,
     model,
     agent,
