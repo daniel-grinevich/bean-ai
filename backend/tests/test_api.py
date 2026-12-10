@@ -7,8 +7,8 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 
-from bean_ai_backend.agent.factory import MissingApiKey, build_model, get_agent
-from bean_ai_backend.config import agents, registry, settings
+from bean_ai_backend.agents.factory import MissingApiKey, build_model, get_agent
+from bean_ai_backend.core.config import agents, registry, settings
 
 CLAUDE = "claude-sonnet-5"
 DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"

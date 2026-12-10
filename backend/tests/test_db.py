@@ -6,9 +6,12 @@ import pytest
 from psycopg import AsyncConnection, errors
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
+from bean_ai_backend.apps import service as app_requests
+from bean_ai_backend.conversations import service as store
 from bean_ai_backend.db.migrate import MIGRATIONS_DIR, migrate
-from bean_ai_backend.services import app_requests, pull_requests, store, users
-from bean_ai_backend.services.users import User
+from bean_ai_backend.pull_requests import service as pull_requests
+from bean_ai_backend.users import service as users
+from bean_ai_backend.users.service import User
 
 pytestmark = pytest.mark.anyio
 

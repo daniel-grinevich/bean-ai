@@ -1,4 +1,4 @@
-// Mirrors backend/src/bean_ai_backend/schemas/agents.py.
+// Mirrors backend/src/bean_ai_backend/agents/schemas.py.
 
 export interface AgentInfo {
   id: string

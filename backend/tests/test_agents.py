@@ -5,17 +5,17 @@ import pytest
 from pydantic_ai.agent.spec import get_capability_registry
 from pydantic_ai.models.test import TestModel
 
-from bean_ai_backend.agent import agent_registry
-from bean_ai_backend.agent.agent_registry import (
+from bean_ai_backend.agents import registry as agent_registry
+from bean_ai_backend.agents.deps import AgentDeps
+from bean_ai_backend.agents.errors import AgentUnavailable
+from bean_ai_backend.agents.factory import get_agent
+from bean_ai_backend.agents.registry import (
     AgentsFileError,
     load_agents,
     load_instructions,
 )
-from bean_ai_backend.agent.deps import AgentDeps
-from bean_ai_backend.agent.errors import AgentUnavailable
-from bean_ai_backend.agent.factory import get_agent
-from bean_ai_backend.agent.tools import CAPABILITY_TYPES
-from bean_ai_backend.config import settings
+from bean_ai_backend.agents.tools import CAPABILITY_TYPES
+from bean_ai_backend.core.config import settings
 from bean_ai_backend.forgejo import ForgejoClient
 
 CLAUDE = "claude-sonnet-5"

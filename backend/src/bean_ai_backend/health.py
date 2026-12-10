@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from ..config import registry
+from .core.config import registry
 
 router = APIRouter()
 

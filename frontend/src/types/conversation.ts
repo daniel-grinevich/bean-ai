@@ -1,4 +1,4 @@
-// Mirrors backend/src/bean_ai_backend/schemas/conversations.py.
+// Mirrors backend/src/bean_ai_backend/conversations/schemas.py.
 
 export type Role = 'user' | 'assistant'
 

@@ -14,10 +14,10 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from bean_ai_backend.agent.deps import AgentDeps
-from bean_ai_backend.agent.errors import AgentUnavailable
-from bean_ai_backend.agent.tools.engineering import MAX_BYTES, RepoFiles
-from bean_ai_backend.repos import LocalRepoSource
+from bean_ai_backend.agents.deps import AgentDeps
+from bean_ai_backend.agents.errors import AgentUnavailable
+from bean_ai_backend.agents.tools.engineering import MAX_BYTES, RepoFiles
+from bean_ai_backend.code_repos import LocalRepoSource
 
 pytestmark = pytest.mark.anyio
 

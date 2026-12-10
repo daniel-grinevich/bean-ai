@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
 
-from ...repos import RepoError, RepoFile
+from ...code_repos import RepoError, RepoFile
 from ..deps import AgentDeps
 from ..errors import AgentUnavailable
 

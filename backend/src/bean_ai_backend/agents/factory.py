@@ -10,11 +10,11 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 from pydantic_ai.settings import ModelSettings
 
-from ..config import agents, registry, settings
-from .agent_registry import load_instructions
+from ..core.config import agents, registry, settings
 from .deps import AgentDeps
 from .errors import AgentUnavailable
-from .registry import KEY_ENV_VARS, ModelEntry
+from .llms import KEY_ENV_VARS, ModelEntry
+from .registry import load_instructions
 from .tools import CAPABILITY_TYPES
 
 # Checked at import, so a misspelled capability or an agent without instructions stops the server

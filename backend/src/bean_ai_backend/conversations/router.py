@@ -3,11 +3,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response
 
-from ..db.pool import PoolDep
-from ..identity import CurrentUserDep
-from ..schemas.conversations import ChatMessage, ConversationDetail, ConversationSummary
-from ..services import store
-from ..services.store import ConversationNotFound
+from ..core.database import PoolDep
+from ..users.dependencies import CurrentUserDep
+from . import service as store
+from .schemas import ChatMessage, ConversationDetail, ConversationSummary
+from .service import ConversationNotFound
 
 router = APIRouter()
 

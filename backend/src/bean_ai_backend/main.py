@@ -7,12 +7,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg import OperationalError
 
-from .config import settings
+from . import health
+from .agents import router as agents
+from .chat import router as chat
+from .conversations import router as conversations
+from .core.config import settings
+from .core.database import open_pool
+from .core.observability import setup_tracing
 from .db.migrate import migrate
-from .db.pool import open_pool
-from .identity import current_user
-from .observability import setup_tracing
-from .routers import agents, chat, conversations, health, me, models
+from .users import router as me
+from .users.dependencies import current_user
 
 logger = logging.getLogger("bean")
 
@@ -55,7 +59,6 @@ async def database_unavailable(request: Request, exc: OperationalError) -> JSONR
 logged_in = [Depends(current_user)]
 app.include_router(health.router, prefix="/api")
 app.include_router(me.router, prefix="/api", dependencies=logged_in)
-app.include_router(models.router, prefix="/api", dependencies=logged_in)
 app.include_router(agents.router, prefix="/api", dependencies=logged_in)
 app.include_router(conversations.router, prefix="/api", dependencies=logged_in)
 app.include_router(chat.router, prefix="/api", dependencies=logged_in)

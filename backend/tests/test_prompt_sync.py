@@ -4,9 +4,9 @@ import logging
 import httpx
 import pytest
 
-from bean_ai_backend import prompt_sync
-from bean_ai_backend.agent.agent_registry import load_instructions
-from bean_ai_backend.config import agents, registry, settings
+from bean_ai_backend.agents import prompt_sync
+from bean_ai_backend.agents.registry import load_instructions
+from bean_ai_backend.core.config import agents, registry, settings
 
 
 class FakePhoenix:

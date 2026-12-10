@@ -4,8 +4,8 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .agent.agent_registry import load_agents
-from .agent.registry import Provider, load_registry
+from ..agents.llms import Provider, load_registry
+from ..agents.registry import load_agents
 
 
 # Reads values from environment variables or backend/.env (ANTHROPIC_API_KEY=..., OPEN_ROUTER_KEY=...).

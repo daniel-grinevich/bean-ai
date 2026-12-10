@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from bean_ai_backend.repos import LocalRepoSource, RepoError, repo_path
+from bean_ai_backend.code_repos import LocalRepoSource, RepoError, repo_path
 
 pytestmark = pytest.mark.anyio
 

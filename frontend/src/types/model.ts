@@ -1,4 +1,4 @@
-// Mirrors backend/src/bean_ai_backend/schemas/models.py.
+// Mirrors backend/src/bean_ai_backend/agents/schemas.py.
 
 export type ModelProvider = 'anthropic' | 'openrouter'
 

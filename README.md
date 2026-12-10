@@ -151,14 +151,14 @@ Phoenix 21 turns authentication on by default; a deployed Phoenix needs an API k
 
 ### Prompts in Phoenix
 
-Git is the source of truth for each agent's instructions (`agent/instructions/<id>.md`), and the app only ever
+Git is the source of truth for each agent's instructions (`agents/instructions/<id>.md`), and the app only ever
 reads those files. `prompt_sync` copies them to Phoenix, so they can be viewed, compared and tried in its
 playground: each agent becomes the Phoenix prompt `<id>`, and the version tagged `<ENVIRONMENT>` is the one that
 environment runs. A sync adds a version and moves the tag only when the file's text or the default model changed.
 
 ```sh
 cd backend
-PHOENIX_URL=http://localhost:6006 uv run python -m bean_ai_backend.prompt_sync
+PHOENIX_URL=http://localhost:6006 uv run python -m bean_ai_backend.agents.prompt_sync
 ```
 
 | Variable          | Example                 | Notes                                                    |
@@ -189,55 +189,60 @@ stopped mid-stream isn't remembered.
 
 ## Where things live
 
-**Backend** (`backend/src/bean_ai_backend/`), laid out like FastAPI's
-["Bigger Applications"](https://fastapi.tiangolo.com/tutorial/bigger-applications/):
+**Backend** (`backend/src/bean_ai_backend/`), one package per domain, laid out like
+[fastapi-best-practices](https://github.com/zhanymkanov/fastapi-best-practices):
 
 ```
 main.py             creates the app, CORS, includes the routers, sets up tracing; nothing else
-observability.py    setup_tracing(): OTLP traces of agent runs (OpenInference, for Phoenix) and HTTP requests
-prompt_sync.py      copies agent/instructions/*.md to Phoenix prompts, tagged by ENVIRONMENT (run on deploy)
-config.py           settings from env vars / backend/.env, and the loaded model and agent registries
-identity.py         the logged-in user from oauth2-proxy's headers: current_user / CurrentUserDep (401 without)
-db/                 Postgres
-  pool.py           the connection pool (opened in main's lifespan) and PoolDep
+health.py           GET /api/health (the only route that needs no login)
+core/               what every domain shares
+  config.py         settings from env vars / backend/.env, and the loaded model and agent registries
+  database.py       the connection pool (opened in main's lifespan) and PoolDep
+  observability.py  setup_tracing(): OTLP traces of agent runs (OpenInference, for Phoenix) and HTTP requests
+db/                 Postgres migrations
   migrate.py        applies migrations/*.sql in order at start, each once, under an advisory lock
   migrations/       the schema, one numbered .sql file per change (never edit an applied one)
-routers/            thin HTTP: validate, call a service, return a schema
-  health.py         GET /api/health (the only route that needs no login)
-  me.py             GET /api/me: who bean thinks is logged in
-  models.py         GET /api/models
-  agents.py         GET /api/agents
-  conversations.py  GET/DELETE /api/conversations...
-  chat.py           POST /api/chat; formats the service's events as SSE
-schemas/            Pydantic request/response models (the API's shapes)
-  chat.py           ChatRequest
-  conversations.py  ChatMessage, ConversationSummary, ConversationDetail
-  users.py          Me
-  models.py         ModelInfo, ModelList
-services/           logic with no FastAPI in it; raises domain errors (ConversationNotFound)
-  chat.py           runs a turn: picks the agent, streams deltas, records the completed turn
-  store.py          conversations in Postgres, per user (Pydantic AI history + display messages)
-  users.py          User (ctx.deps.user in tools), upsert from the login headers, the Forgejo username
-  app_requests.py   who asked for which app (the catalog PR), recorded by tools
-  pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
-agent/              models, agents and their capabilities
-  registry.py       loads and validates models.yaml; maps each provider to its key env var
+users/
+  dependencies.py   the logged-in user from oauth2-proxy's headers: current_user / CurrentUserDep (401 without)
+  router.py         GET /api/me: who bean thinks is logged in
+  schemas.py        Me
+  service.py        User (ctx.deps.user in tools), upsert from the login headers, the Forgejo username
+conversations/
+  router.py         GET/DELETE /api/conversations...
+  schemas.py        ChatMessage, ConversationSummary, ConversationDetail
+  service.py        conversations in Postgres, per user (Pydantic AI history + display messages)
+chat/
+  router.py         POST /api/chat; formats the service's events as SSE
+  schemas.py        ChatRequest
+  service.py        runs a turn: picks the agent, streams deltas, records the completed turn
+agents/             models, agents and their capabilities
+  router.py         GET /api/agents, GET /api/models
+  schemas.py        AgentInfo, AgentList, ModelInfo, ModelList
+  llms.py           loads and validates models.yaml; maps each provider to its key env var
   agents.yaml       the agent list (one Pydantic AI AgentSpec per agent)
-  agent_registry.py loads and validates agents.yaml
+  registry.py       loads and validates agents.yaml
   instructions/     system instructions, one <agent id>.md per agent
   factory.py        build_model() (provider -> AnthropicModel or OpenRouterModel), one cached agent per (agent, model)
   deps.py           AgentDeps: what each run brings (user, db pool, repository), passed as `deps=` per chat turn
   errors.py         AgentUnavailable: an agent can't run (missing key, no repository); shown to the user
+  prompt_sync.py    copies agents/instructions/*.md to Phoenix prompts, tagged by ENVIRONMENT (run on deploy)
   tools/            our capabilities; CAPABILITY_TYPES in __init__.py lists the ones agents.yaml can name
     engineering.py  RepoFiles: the read_repo_file tool over the run's repository (deps.repo)
-repos/              repositories agents read, behind one RepoSource protocol
+apps/
+  catalog.py        the app platform's catalog contract: name rules, templates, entry JSON
+  service.py        who asked for which app (the catalog PR), recorded by tools
+pull_requests/
+  service.py        PRs bean-bot opened on someone's behalf, recorded by tools
+forgejo/            Forgejo API client and the live permission checks
+code_repos/         repositories agents read, behind one RepoSource protocol
   base.py           RepoSource, RepoError, repo_path() (the path rules every source applies)
-  local.py          LocalRepoSource: a checkout on this machine (a Forgejo source comes later)
+  local.py          LocalRepoSource: a checkout on this machine
+  forgejo.py        ForgejoRepoSource: a repo pinned to a commit, read through Forgejo
 ```
 
-Routers return schemas, never the store's internal dataclasses. Agents are defined in `backend/src/bean_ai_backend/agent/agents.yaml`
+Routers return schemas, never a service's internal dataclasses. Agents are defined in `backend/src/bean_ai_backend/agents/agents.yaml`
 (a description plus a list of capabilities); each agent's instructions live in
-`agent/instructions/<id>.md`. To add tools, write them in a `FunctionToolset`, wrap it in an
+`agents/instructions/<id>.md`. To add tools, write them in a `FunctionToolset`, wrap it in an
 `AbstractCapability` subclass (see `RepoFiles`), add the class to `CAPABILITY_TYPES`, and name it under an agent's
 `capabilities`. The OpenAPI schema is pinned by
 `tests/snapshots/openapi.json` (`tests/test_openapi.py`); regenerate it when the API changes on purpose.

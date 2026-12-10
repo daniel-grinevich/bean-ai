@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..config import agents, registry
+from ..core.config import agents, registry
 
 
 class ChatRequest(BaseModel):

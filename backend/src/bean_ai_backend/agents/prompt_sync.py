@@ -1,11 +1,11 @@
 """Push each agent's instructions to Phoenix as a prompt, so they can be viewed and tried there.
 
-Git is the source of truth: agent/instructions/<id>.md becomes the Phoenix prompt <id>. The
+Git is the source of truth: agents/instructions/<id>.md becomes the Phoenix prompt <id>. The
 version tagged with ENVIRONMENT (local, production, ...) is the one that environment runs. When the
 file's text or the default model differs from that version, a new version is added and the tag
 moves to it; otherwise nothing changes. The app itself never reads prompts from Phoenix.
 
-Run on deploy, or by hand: `uv run python -m bean_ai_backend.prompt_sync`.
+Run on deploy, or by hand: `uv run python -m bean_ai_backend.agents.prompt_sync`.
 Fails closed: any agent that can't be synced is logged and the exit code is 1.
 """
 
@@ -15,9 +15,9 @@ from typing import Any, Literal
 
 import httpx
 
-from .agent.agent_registry import load_instructions
-from .agent.registry import ModelEntry, Provider
-from .config import agents, registry, settings
+from ..core.config import agents, registry, settings
+from .llms import ModelEntry, Provider
+from .registry import load_instructions
 
 logger = logging.getLogger("bean.prompt_sync")
 

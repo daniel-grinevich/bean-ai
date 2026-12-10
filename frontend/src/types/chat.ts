@@ -1,4 +1,4 @@
-// Server-sent events from POST /api/chat (backend/src/bean_ai_backend/schemas/chat.py is the request).
+// Server-sent events from POST /api/chat (backend/src/bean_ai_backend/chat/schemas.py is the request).
 
 export type StreamEvent =
   | { event: 'start'; data: { conversation_id: string; model: string } }

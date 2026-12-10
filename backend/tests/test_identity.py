@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from bean_ai_backend.agent.factory import get_agent
-from bean_ai_backend.config import agents, registry, settings
-from bean_ai_backend.services import store
+from bean_ai_backend.agents.factory import get_agent
+from bean_ai_backend.conversations import service as store
+from bean_ai_backend.core.config import agents, registry, settings
 
 BOB = {"X-Forwarded-User": "bob-sub", "X-Forwarded-Email": "bob@example.com"}
 

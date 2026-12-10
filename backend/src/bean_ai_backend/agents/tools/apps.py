@@ -27,8 +27,8 @@ from pydantic import BaseModel, Field
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
 
-from ...config import settings
-from ...forgejo.catalog import (
+from ...apps import service as app_requests
+from ...apps.catalog import (
     APPS_ORG,
     CATALOG_REPO,
     MAX_DESCRIPTION,
@@ -39,6 +39,9 @@ from ...forgejo.catalog import (
     entry_json,
     entry_path,
 )
+from ...code_repos import RepoError, repo_path
+from ...code_repos.forgejo import ForgejoRepoSource
+from ...core.config import settings
 from ...forgejo.client import (
     FileChange,
     ForgejoClient,
@@ -51,9 +54,8 @@ from ...forgejo.permissions import (
     UserAccess,
     find_username,
 )
-from ...repos import RepoError, repo_path
-from ...repos.forgejo import ForgejoRepoSource
-from ...services import app_requests, pull_requests, users
+from ...pull_requests import service as pull_requests
+from ...users import service as users
 from ..deps import AgentDeps
 from ..errors import AgentUnavailable
 from .engineering import MAX_BYTES, file_text
@@ -130,7 +132,7 @@ async def _db[T](
     *args: Any,
     **kwargs: Any,
 ) -> T:
-    """Run one services.* function on its own connection (committed when it returns)."""
+    """Run one *.service function on its own connection (committed when it returns)."""
     async with ctx.deps.db.connection() as conn:
         return await fn(conn, *args, **kwargs)
 

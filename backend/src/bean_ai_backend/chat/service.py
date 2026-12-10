@@ -6,14 +6,14 @@ from uuid import UUID
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from ..agent.deps import AgentDeps
-from ..agent.errors import AgentUnavailable
-from ..agent.factory import get_agent
-from ..config import settings
+from ..agents.deps import AgentDeps
+from ..agents.errors import AgentUnavailable
+from ..agents.factory import get_agent
+from ..conversations import service as store
+from ..conversations.service import Conversation
+from ..core.config import settings
 from ..forgejo import open_clients
-from . import store
-from .store import Conversation
-from .users import User
+from ..users.service import User
 
 logger = logging.getLogger("bean")
 

@@ -11,7 +11,7 @@ from pydantic_ai import Agent, models
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 
-from bean_ai_backend.config import agents, registry
+from bean_ai_backend.core.config import agents, registry
 
 
 def sse_body(text: str) -> bytes:

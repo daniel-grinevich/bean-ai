@@ -19,7 +19,7 @@ class ConversationNotFound(LookupError):
     pass
 
 
-# One displayed message. The API returns it as schemas.conversations.ChatMessage.
+# One displayed message. The API returns it as conversations.schemas.ChatMessage.
 @dataclass
 class Message:
     role: Literal["user", "assistant"]

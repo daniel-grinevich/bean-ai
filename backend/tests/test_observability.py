@@ -11,9 +11,9 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from bean_ai_backend import main
-from bean_ai_backend.agent.factory import get_agent
-from bean_ai_backend.config import agents, registry, settings
-from bean_ai_backend.observability import build_tracer_provider, setup_tracing
+from bean_ai_backend.agents.factory import get_agent
+from bean_ai_backend.core.config import agents, registry, settings
+from bean_ai_backend.core.observability import build_tracer_provider, setup_tracing
 
 
 async def echo(messages: list[ModelMessage], info: AgentInfo):
