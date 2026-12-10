@@ -21,7 +21,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
-import { Skeleton } from '@/components/ui/skeleton'
+import AsyncState from '@/components/shared/AsyncState.vue'
+import ErrorState from '@/components/shared/ErrorState.vue'
+import ListSkeleton from '@/components/shared/skeletons/ListSkeleton.vue'
 import type { ConversationSummary } from '@/schemas/conversation'
 import {
   useConversations,
@@ -58,65 +60,60 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
       <div class="p-2">
         <p class="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">Recent</p>
 
-        <div
-          v-if="conversations.isPending.value"
-          class="space-y-2 p-2"
-          aria-label="Loading conversations"
+        <AsyncState
+          :data="conversations.data.value"
+          :loading="conversations.isLoading.value"
+          :error="conversations.error.value"
+          @retry="conversations.refetch()"
         >
-          <Skeleton v-for="i in 5" :key="i" class="h-8 w-full" />
-        </div>
-
-        <div
-          v-else-if="conversations.isError.value"
-          class="space-y-2 px-2 py-3 text-sm text-muted-foreground"
-        >
-          <p>Couldn't load conversations.</p>
-          <Button size="sm" variant="outline" @click="conversations.refetch()">Try again</Button>
-        </div>
-
-        <p
-          v-else-if="!conversations.data.value?.length"
-          class="px-2 py-3 text-sm text-muted-foreground"
-        >
-          No conversations yet.
-        </p>
-
-        <ul v-else class="space-y-0.5">
-          <li v-for="c in conversations.data.value" :key="c.id" class="group/item relative">
-            <RouterLink
-              :to="`/c/${c.id}`"
-              class="flex items-center gap-2 rounded-lg py-2 pr-9 pl-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              :class="{ 'bg-muted font-medium': currentId === c.id }"
-              :aria-current="currentId === c.id ? 'page' : undefined"
-              @click="emit('navigate')"
-            >
-              <MessageSquare class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span class="min-w-0 flex-1">
-                <span class="block truncate">{{ c.title || 'Untitled' }}</span>
-                <span class="block text-xs font-normal text-muted-foreground">{{
-                  timeAgo(c.updated_at)
-                }}</span>
-              </span>
-            </RouterLink>
-            <DropdownMenu>
-              <DropdownMenuTrigger as-child>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  class="absolute top-1/2 right-1.5 -translate-y-1/2 opacity-100 group-hover/item:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 md:opacity-0"
-                  :aria-label="`Options for ${c.title || 'conversation'}`"
+          <template #loading>
+            <ListSkeleton class="p-2" aria-label="Loading conversations" />
+          </template>
+          <template #error="{ error, retry }">
+            <ErrorState :error="error" title="Couldn't load conversations" @retry="retry" />
+          </template>
+          <template #empty>
+            <p class="px-2 py-3 text-sm text-muted-foreground">No conversations yet.</p>
+          </template>
+          <template #default="{ data }">
+            <ul class="space-y-0.5">
+              <li v-for="c in data" :key="c.id" class="group/item relative">
+                <RouterLink
+                  :to="`/c/${c.id}`"
+                  class="flex items-center gap-2 rounded-lg py-2 pr-9 pl-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  :class="{ 'bg-muted font-medium': currentId === c.id }"
+                  :aria-current="currentId === c.id ? 'page' : undefined"
+                  @click="emit('navigate')"
                 >
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem variant="destructive" @select="pendingDelete = c">
-                  <Trash2 /> Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </li>
-        </ul>
+                  <MessageSquare class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate">{{ c.title || 'Untitled' }}</span>
+                    <span class="block text-xs font-normal text-muted-foreground">{{
+                      timeAgo(c.updated_at)
+                    }}</span>
+                  </span>
+                </RouterLink>
+                <DropdownMenu>
+                  <DropdownMenuTrigger as-child>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      class="absolute top-1/2 right-1.5 -translate-y-1/2 opacity-100 group-hover/item:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 md:opacity-0"
+                      :aria-label="`Options for ${c.title || 'conversation'}`"
+                    >
+                      <Ellipsis />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem variant="destructive" @select="pendingDelete = c">
+                      <Trash2 /> Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </li>
+            </ul>
+          </template>
+        </AsyncState>
       </div>
     </ScrollArea>
 

@@ -6,7 +6,8 @@ import ChatComposer from '@/components/chat/ChatComposer.vue'
 import EmptyState from '@/components/chat/EmptyState.vue'
 import MessageList from '@/components/chat/MessageList.vue'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import AsyncState from '@/components/shared/AsyncState.vue'
+import ConversationSkeleton from '@/components/shared/skeletons/ConversationSkeleton.vue'
 import { useConversation } from '@/composables/useConversations'
 import { useDiscardFailedTurn, useSendMessage } from '@/composables/useSendMessage'
 import { ApiError } from '@/lib/apiError'
@@ -64,48 +65,46 @@ watch(
 
   <div class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</div>
 
-  <div
-    v-if="id && conversation.isPending.value"
-    class="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-6"
-    aria-label="Loading conversation"
-  >
-    <Skeleton class="ml-auto h-10 w-1/2 rounded-2xl" />
-    <div class="space-y-2">
-      <Skeleton class="h-4 w-5/6" />
-      <Skeleton class="h-4 w-2/3" />
-      <Skeleton class="h-4 w-3/4" />
-    </div>
-  </div>
+  <EmptyState v-if="showEmpty" @pick="onSend" />
 
-  <div
-    v-else-if="id && conversation.isError.value"
-    class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center"
-  >
-    <p class="font-medium">
-      {{ notFound ? 'Conversation not found' : "Couldn't load this conversation" }}
-    </p>
-    <p class="max-w-sm text-sm text-muted-foreground">
-      {{
-        notFound
-          ? 'It may have been deleted, or the server restarted (history is kept in memory).'
-          : conversation.error.value?.message
-      }}
-    </p>
-    <div class="flex gap-2">
-      <Button v-if="!notFound" variant="outline" @click="conversation.refetch()">Try again</Button>
-      <Button @click="router.push('/')">New chat</Button>
-    </div>
-  </div>
-
-  <EmptyState v-else-if="showEmpty" @pick="onSend" />
-
-  <MessageList
+  <AsyncState
     v-else
-    :messages="messages"
-    :streaming="streamingHere"
-    :can-retry="!chat.isStreaming"
-    @retry="onRetry"
-  />
+    :data="conversation.data.value"
+    :loading="conversation.isLoading.value"
+    :error="conversation.error.value"
+    :is-empty="() => false"
+    @retry="conversation.refetch()"
+  >
+    <template #loading>
+      <ConversationSkeleton class="mx-auto w-full max-w-3xl flex-1 px-4 py-6" />
+    </template>
+    <template #error="{ error, retry }">
+      <div class="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+        <p class="font-medium">
+          {{ notFound ? 'Conversation not found' : "Couldn't load this conversation" }}
+        </p>
+        <p class="max-w-sm text-sm text-muted-foreground">
+          {{
+            notFound
+              ? 'It may have been deleted, or the server restarted (history is kept in memory).'
+              : error.message
+          }}
+        </p>
+        <div class="flex gap-2">
+          <Button v-if="!notFound" variant="outline" @click="retry">Try again</Button>
+          <Button @click="router.push('/')">New chat</Button>
+        </div>
+      </div>
+    </template>
+    <template #default="{ data }">
+      <MessageList
+        :messages="data.messages"
+        :streaming="streamingHere"
+        :can-retry="!chat.isStreaming"
+        @retry="onRetry"
+      />
+    </template>
+  </AsyncState>
 
   <ChatComposer
     :draft-key="id ?? 'new'"
