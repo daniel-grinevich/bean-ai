@@ -16,7 +16,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppActions } from '@/composables/useAppActions'
 import { useHealth } from '@/composables/useHealth'
-import { type ThemePreference, useUiStore } from '@/stores/ui'
+import { parseTheme, useUiStore } from '@/stores/ui'
 
 defineProps<{ title?: string }>()
 
@@ -68,7 +68,7 @@ const status = computed(() => {
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup
           :model-value="ui.theme"
-          @update:model-value="(v) => (ui.theme = v as ThemePreference)"
+          @update:model-value="(v) => (ui.theme = parseTheme(v) ?? ui.theme)"
         >
           <DropdownMenuRadioItem value="light"><Sun /> Light</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="dark"><Moon /> Dark</DropdownMenuRadioItem>

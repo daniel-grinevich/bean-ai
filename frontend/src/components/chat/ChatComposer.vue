@@ -7,20 +7,22 @@ import { computed, nextTick, ref, watch } from 'vue'
 import * as z from 'zod/mini'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { Textarea } from '@/components/ui/textarea'
+import { InputGroup, InputGroupAddon, InputGroupTextarea } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import AgentPicker from '@/components/chat/AgentPicker.vue'
 import ModelPicker from '@/components/chat/ModelPicker.vue'
+import { MESSAGE_MAX_LENGTH as MAX_LENGTH } from '@/schemas/chat'
 import { useUiStore } from '@/stores/ui'
-
-const MAX_LENGTH = 8000
 
 const props = defineProps<{ draftKey: string; streaming: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ send: [text: string]; stop: [] }>()
 
 const ui = useUiStore()
-const textarea = ref<InstanceType<typeof Textarea> | null>(null)
-const el = computed(() => (textarea.value?.$el as HTMLTextAreaElement | undefined) ?? null)
+const textarea = ref<InstanceType<typeof InputGroupTextarea> | null>(null)
+const el = computed(() => {
+  const node: unknown = textarea.value?.$el
+  return node instanceof HTMLTextAreaElement ? node : null
+})
 
 const tooLong = z
   .string()
@@ -87,11 +89,9 @@ defineExpose({
   <form class="mx-auto w-full max-w-3xl px-4 pb-4" novalidate @submit.prevent="submit">
     <form.Field name="message" :validators="{ onSubmit: messageSchema, onChange: tooLong }">
       <template #default="{ field }">
-        <div
-          class="relative rounded-2xl border bg-card shadow-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30"
-        >
-          <label for="composer" class="sr-only">Message Bean</label>
-          <Textarea
+        <label for="composer" class="sr-only">Message Bean</label>
+        <InputGroup class="rounded-2xl bg-card shadow-sm dark:bg-card">
+          <InputGroupTextarea
             id="composer"
             ref="textarea"
             :model-value="field.state.value"
@@ -100,16 +100,16 @@ defineExpose({
             aria-describedby="composer-hint composer-error"
             placeholder="Ask Bean about your machines…"
             rows="1"
-            class="max-h-60 min-h-14 resize-none border-0 bg-transparent py-4 pr-14 pl-4 shadow-none focus-visible:ring-0 dark:bg-transparent"
+            class="max-h-60 min-h-14 py-4 pr-2 pl-4"
             @update:model-value="
-              (v) => {
+              (v: string | number) => {
                 field.handleChange(String(v))
                 saveDraft.maybeExecute(draftKey, String(v))
               }
             "
             @blur="field.handleBlur"
           />
-          <div class="absolute right-2.5 bottom-2.5">
+          <InputGroupAddon align="inline-end" class="self-end pb-2.5">
             <Tooltip v-if="streaming">
               <TooltipTrigger as-child>
                 <Button
@@ -140,8 +140,8 @@ defineExpose({
                 Send <Kbd class="ml-1">{{ ui.enterToSend ? '↵' : '⌘↵' }}</Kbd>
               </TooltipContent>
             </Tooltip>
-          </div>
-        </div>
+          </InputGroupAddon>
+        </InputGroup>
         <div class="mt-1.5 flex min-h-5 justify-between gap-2 px-1 text-xs text-muted-foreground">
           <div class="flex min-w-0 items-center gap-2">
             <AgentPicker />

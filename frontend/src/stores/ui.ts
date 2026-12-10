@@ -1,14 +1,25 @@
 import { useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import * as z from 'zod/mini'
 
-export type ThemePreference = 'system' | 'light' | 'dark'
+export const themePreference = z.enum(['system', 'light', 'dark'])
+export type ThemePreference = z.infer<typeof themePreference>
+
+// A theme from untrusted input (localStorage, a component event), or null if it isn't one.
+export function parseTheme(value: unknown): ThemePreference | null {
+  const parsed = z.safeParse(themePreference, value)
+  return parsed.success ? parsed.data : null
+}
 
 // Client-only UI state. Server data (conversations, messages) lives in TanStack Query.
 export const useUiStore = defineStore('ui', () => {
   const sidebarOpen = useLocalStorage('bean:sidebar-open', true)
   const mobileSidebarOpen = ref(false)
-  const theme = useLocalStorage<ThemePreference>('bean:theme', 'system')
+  const theme = useLocalStorage<ThemePreference>('bean:theme', 'system', {
+    // A stored value that isn't a theme (edited by hand, an old version) falls back to the default.
+    serializer: { read: (raw) => parseTheme(raw) ?? 'system', write: (value) => value },
+  })
   const enterToSend = useLocalStorage('bean:enter-to-send', true)
   // Chosen model id; null means the server default.
   const model = useLocalStorage<string | null>('bean:model', null)
