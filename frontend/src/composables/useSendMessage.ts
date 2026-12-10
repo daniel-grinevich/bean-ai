@@ -6,7 +6,7 @@ import { streamChat } from '@/lib/chatStream'
 import { queryKeys } from '@/lib/queryKeys'
 import { newId, type UiConversation, type UiMessage } from '@/lib/types'
 import { useChatStore } from '@/stores/chat'
-import type { ConversationSummary } from '@/types/conversation'
+import type { ConversationSummary } from '@/schemas/conversation'
 import { useApiMutation } from './useApi'
 import { useSelectedAgent } from './useAgents'
 import { useSelectedModel } from './useModels'
@@ -81,7 +81,13 @@ export function useSendMessage() {
       chat.streamingConversationId = id
 
       try {
-        for await (const ev of streamChat(text, id, model.value, agent.value, controller.signal)) {
+        const request = {
+          message: text,
+          conversation_id: id,
+          model: model.value,
+          agent: agent.value,
+        }
+        for await (const ev of streamChat(request, controller.signal)) {
           if (ev.event === 'start' && !id) {
             id = ev.data.conversation_id
             chat.streamingConversationId = id

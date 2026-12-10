@@ -6,7 +6,12 @@ import { apiClient } from '@/lib/apiClient'
 import { queryKeys } from '@/lib/queryKeys'
 import { newId, type UiConversation } from '@/lib/types'
 import { useChatStore } from '@/stores/chat'
-import type { Conversation, ConversationSummary } from '@/types/conversation'
+import * as z from 'zod/mini'
+import {
+  conversation,
+  conversationSummaries,
+  type ConversationSummary,
+} from '@/schemas/conversation'
 import { useApi, useApiMutation } from './useApi'
 
 const conversationPath = (id: string) => `/api/conversations/${encodeURIComponent(id)}`
@@ -14,7 +19,7 @@ const conversationPath = (id: string) => `/api/conversations/${encodeURIComponen
 export function useConversations() {
   return useApi({
     queryKey: queryKeys.conversations,
-    queryFn: () => apiClient<ConversationSummary[]>('/api/conversations'),
+    queryFn: () => apiClient('/api/conversations', conversationSummaries),
   })
 }
 
@@ -23,7 +28,7 @@ export function useConversation(id: MaybeRefOrGetter<string | null>) {
   return useApi({
     queryKey: computed(() => queryKeys.conversation(toValue(id) ?? '')),
     queryFn: async (): Promise<UiConversation> => {
-      const c = await apiClient<Conversation>(conversationPath(toValue(id)!))
+      const c = await apiClient(conversationPath(toValue(id)!), conversation)
       return {
         ...c,
         messages: c.messages.map((m) => ({ ...m, id: newId(), status: 'done' as const })),
@@ -43,7 +48,8 @@ export function useDeleteConversation() {
   const router = useRouter()
 
   return useApiMutation({
-    mutationFn: (id: string) => apiClient<void>(conversationPath(id), { method: 'DELETE' }),
+    mutationFn: (id: string) =>
+      apiClient(conversationPath(id), z.undefined(), { method: 'DELETE' }),
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.conversations })
       const previous = queryClient.getQueryData<ConversationSummary[]>(queryKeys.conversations)

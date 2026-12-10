@@ -22,7 +22,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { ConversationSummary } from '@/types/conversation'
+import type { ConversationSummary } from '@/schemas/conversation'
 import { useConversations, useDeleteConversation } from '@/composables/useConversations'
 import { useChatStore } from '@/stores/chat'
 

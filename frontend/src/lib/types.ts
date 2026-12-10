@@ -1,4 +1,4 @@
-import type { Role } from '@/types/conversation'
+import type { Role } from '@/schemas/conversation'
 
 export type MessageStatus = 'done' | 'streaming' | 'stopped' | 'error'
 

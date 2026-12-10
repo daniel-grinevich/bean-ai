@@ -1,5 +1,6 @@
 // MSW handlers for the bean API, backed by in-memory state that resetApi() restores between tests.
 import { delay, http, HttpResponse } from 'msw'
+import { chatRequest } from '@/schemas/chat'
 import { AGENTS, CONVERSATION, HEALTH, MODELS, NEW_CONVERSATION_ID, REPLY } from './fixtures'
 
 interface StoredConversation {
@@ -59,9 +60,8 @@ export const handlers = [
     conversations.delete(String(params.id)) ? new HttpResponse(null, { status: 204 }) : notFound(),
   ),
   http.post('/api/chat', async ({ request }) => {
-    const body = (await request.json()) as { message?: string; conversation_id?: string | null }
-    if (!body.message?.trim())
-      return HttpResponse.json({ detail: 'message is required' }, { status: 422 })
+    // Parsing with the client's own request schema checks what the app sends.
+    const body = chatRequest.parse(await request.json())
     let c = body.conversation_id ? conversations.get(body.conversation_id) : undefined
     if (body.conversation_id && !c) return notFound()
     if (!c) {
