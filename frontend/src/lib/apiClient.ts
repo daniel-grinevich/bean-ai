@@ -26,10 +26,13 @@ export async function apiClient<T>(path: string, init?: RequestInit): Promise<T>
   }
 }
 
-// fetch() and body reads reject with a TypeError when the network fails. An abort rejects with an
-// AbortError instead; that passes through unchanged because callers check their own signal.
+// fetch() and body reads reject with a TypeError when the network fails (some runtimes, such as
+// happy-dom, use a DOMException named NetworkError). An abort rejects with an AbortError instead;
+// that passes through unchanged because callers check their own signal.
 export function toNetworkError(err: unknown): unknown {
-  return err instanceof TypeError ? new ApiError(err.message, 0, { cause: err }) : err
+  const network =
+    err instanceof TypeError || (err instanceof DOMException && err.name === 'NetworkError')
+  return network ? new ApiError(err.message, 0, { cause: err }) : err
 }
 
 // FastAPI errors look like {"detail": "..."}; fall back to the status line.

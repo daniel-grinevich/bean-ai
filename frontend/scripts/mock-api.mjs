@@ -1,4 +1,5 @@
-// A stand-in for the FastAPI backend that speaks the same API (SSE chat + conversations).
+// A stand-in for the FastAPI backend that speaks the same API (SSE chat, conversations, models,
+// agents).
 // Lets you work on the UI without a model key: `npm run mock`, then `VITE_API_TARGET=http://localhost:8010 npm run dev`.
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -80,6 +81,14 @@ const MODELS = {
   ],
 }
 
+const AGENTS = {
+  default: 'bean',
+  agents: [
+    { id: 'bean', description: 'Ops assistant for the coffee-machine fleet' },
+    { id: 'senior-dev-daniel', description: 'Builds and changes apps on the app platform (mock)' },
+  ],
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`)
   const match = url.pathname.match(/^\/api\/conversations\/([^/]+)$/)
@@ -87,6 +96,7 @@ createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health')
     return json(res, 200, { status: 'ok', model: 'mock (no LLM)' })
   if (req.method === 'GET' && url.pathname === '/api/models') return json(res, 200, MODELS)
+  if (req.method === 'GET' && url.pathname === '/api/agents') return json(res, 200, AGENTS)
   if (req.method === 'GET' && url.pathname === '/api/conversations') {
     return json(
       res,
@@ -114,9 +124,10 @@ createServer(async (req, res) => {
     if (conversation_id && !c) return json(res, 404, { detail: 'Conversation not found' })
     if (!c) {
       c = {
-        id: randomUUID().replaceAll('-', ''),
+        // Same shape as the backend: a dashed UUID and an ISO timestamp from the start.
+        id: randomUUID(),
         title: message.slice(0, 60),
-        updated_at: '',
+        updated_at: new Date().toISOString(),
         messages: [],
       }
       conversations.set(c.id, c)
