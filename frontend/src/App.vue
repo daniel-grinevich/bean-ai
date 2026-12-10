@@ -1,15 +1,8 @@
 <script setup lang="ts">
 import { useHotkey } from '@tanstack/vue-hotkeys'
-import { watch } from 'vue'
 import ConversationSidebar from '@/components/ConversationSidebar.vue'
 import SettingsDialog from '@/components/SettingsDialog.vue'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { focusComposer, useAppActions } from '@/composables/useAppActions'
@@ -19,14 +12,11 @@ import { useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
 const chat = useChatStore()
-const { newChat, toggleSidebar, isDesktop } = useAppActions()
+const { newChat } = useAppActions()
 useThemeClass()
 
-watch(isDesktop, (desktop) => desktop && (ui.mobileSidebarOpen = false))
-
-// Global shortcuts. Enter/Shift+Enter live on the composer itself.
+// Global shortcuts. Enter/Shift+Enter live on the composer; ⌘B (toggle sidebar) is SidebarProvider's.
 useHotkey('Mod+K', () => void newChat())
-useHotkey('Mod+B', toggleSidebar)
 useHotkey('/', focusComposer)
 useHotkey(
   'Escape',
@@ -43,36 +33,20 @@ useHotkey(
     >
       Skip to message box
     </a>
-    <div class="flex h-dvh overflow-hidden bg-background text-foreground">
-      <aside
-        v-if="isDesktop"
-        class="shrink-0 overflow-hidden border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200"
-        :class="ui.sidebarOpen ? 'w-72' : 'w-0 border-r-0'"
-        :inert="!ui.sidebarOpen || undefined"
-      >
-        <div class="h-full w-72">
-          <ConversationSidebar @new-chat="newChat" />
-        </div>
-      </aside>
-
-      <Sheet v-else v-model:open="ui.mobileSidebarOpen">
-        <SheetContent side="left" class="w-80 gap-0 bg-sidebar p-0">
-          <SheetHeader class="sr-only">
-            <SheetTitle>Conversations</SheetTitle>
-            <SheetDescription>Switch, start or delete conversations.</SheetDescription>
-          </SheetHeader>
-          <ConversationSidebar
-            in-sheet
-            @new-chat="newChat"
-            @navigate="ui.mobileSidebarOpen = false"
-          />
-        </SheetContent>
-      </Sheet>
-
-      <main class="flex min-w-0 flex-1 flex-col">
-        <RouterView />
-      </main>
-    </div>
+    <!-- The sidebar's open state is the saved preference (bean:sidebar-open); 18rem wide. -->
+    <SidebarProvider
+      v-model:open="ui.sidebarOpen"
+      class="h-dvh min-h-0 overflow-hidden bg-background text-foreground"
+      style="--sidebar-width: 18rem"
+    >
+      <ConversationSidebar @new-chat="newChat" />
+      <SidebarInset class="min-w-0">
+        <!-- SidebarProvider sets a 0ms tooltip delay; keep the app's 300ms for the main area. -->
+        <TooltipProvider :delay-duration="300">
+          <RouterView />
+        </TooltipProvider>
+      </SidebarInset>
+    </SidebarProvider>
     <SettingsDialog />
     <Toaster rich-colors close-button position="top-center" />
   </TooltipProvider>

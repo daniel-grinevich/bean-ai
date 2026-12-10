@@ -15,7 +15,6 @@ export function parseTheme(value: unknown): ThemePreference | null {
 // Client-only UI state. Server data (conversations, messages) lives in TanStack Query.
 export const useUiStore = defineStore('ui', () => {
   const sidebarOpen = useLocalStorage('bean:sidebar-open', true)
-  const mobileSidebarOpen = ref(false)
   const theme = useLocalStorage<ThemePreference>('bean:theme', 'system', {
     // A stored value that isn't a theme (edited by hand, an old version) falls back to the default.
     serializer: { read: (raw) => parseTheme(raw) ?? 'system', write: (value) => value },
@@ -42,7 +41,6 @@ export const useUiStore = defineStore('ui', () => {
 
   return {
     sidebarOpen,
-    mobileSidebarOpen,
     theme,
     enterToSend,
     model,

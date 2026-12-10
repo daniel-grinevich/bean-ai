@@ -13,15 +13,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useSidebar } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppActions } from '@/composables/useAppActions'
 import { useHealth } from '@/composables/useHealth'
 import { parseTheme, useUiStore } from '@/stores/ui'
 
 defineProps<{ title?: string }>()
 
 const ui = useUiStore()
-const { toggleSidebar } = useAppActions()
+const { toggleSidebar } = useSidebar()
 const health = useHealth()
 
 const status = computed(() => {
