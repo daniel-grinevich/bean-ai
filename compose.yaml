@@ -1,0 +1,69 @@
+# Everything bean needs for development: `docker compose up`, then http://localhost:5173.
+# Ctrl-C stops all of it. API keys come from backend/.env. Production doesn't use this file.
+name: bean-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: bean
+      POSTGRES_PASSWORD: bean
+      POSTGRES_DB: bean
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      # -h: the image's first-run setup server only listens on a socket, so this waits for the real one.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bean"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
+
+  backend:
+    # The Dockerfile's first stage: Python and uv. The code is mounted, so edits reload.
+    build: { context: backend, target: build }
+    command: uv run --frozen uvicorn bean_ai_backend.main:app --app-dir src --reload --reload-dir src --host 0.0.0.0
+    environment:
+      DATABASE_URL: postgresql://bean:bean@postgres:5432/bean
+      UV_PROJECT_ENVIRONMENT: /venv
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    ports: ["127.0.0.1:8000:8000"]
+    volumes:
+      - ./backend:/app
+      - backend-venv:/venv
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      # Often while starting (the first start installs the dependencies), then rarely, to keep the log quiet.
+      start_period: 180s
+      start_interval: 1s
+      interval: 60s
+
+  frontend:
+    image: node:24-alpine
+    working_dir: /app
+    # Reinstalls only when package-lock.json has changed.
+    command: sh -c "[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; exec npm run dev -- --host 0.0.0.0 --port 5173 --strictPort"
+    environment:
+      VITE_API_TARGET: http://backend:8000
+      # Who you are logged in as locally.
+      VITE_DEV_USER_SUB: local-dev
+      VITE_DEV_USER_EMAIL: dev@localhost
+    ports: ["127.0.0.1:5173:5173"]
+    volumes:
+      - ./frontend:/app
+      # Linux builds of the packages, kept apart from the Mac's node_modules.
+      - frontend-modules:/app/node_modules
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1:5173/"]
+      start_period: 180s
+      start_interval: 1s
+      interval: 60s
+
+volumes:
+  postgres-data:
+  backend-venv:
+  frontend-modules:
