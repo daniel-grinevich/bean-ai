@@ -3,17 +3,17 @@ from collections.abc import AsyncIterator
 from typing import Any
 from uuid import UUID
 
-from psycopg import AsyncConnection
-from psycopg_pool import AsyncConnectionPool
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..agents.deps import AgentDeps
-from ..agents.errors import AgentUnavailable
-from ..agents.factory import get_agent
-from ..conversations import service as store
-from ..conversations.service import Conversation
-from ..core.config import settings
-from ..forgejo import open_clients
-from ..users.service import User
+from ...agents.deps import AgentDeps
+from ...agents.errors import AgentUnavailable
+from ...agents.factory import get_agent
+from ...core.config import settings
+from ...core.database import Sessions
+from ...lib.forgejo import open_clients
+from ...models.conversation import Conversation
+from ...models.user import User
+from . import conversations as conversation_service
 
 logger = logging.getLogger("bean")
 
@@ -22,18 +22,18 @@ Event = tuple[str, dict[str, Any]]
 
 
 async def open_conversation(
-    conn: AsyncConnection, user: User, conversation_id: UUID | None, message: str
+    session: AsyncSession, user: User, conversation_id: UUID | None, message: str
 ) -> Conversation:
     """The user's conversation to continue, or a new one titled from the first message. Raises ConversationNotFound."""
     if conversation_id is not None:
-        return await store.require(conn, user.id, conversation_id)
-    return await store.create(conn, user.id, message)
+        return await conversation_service.require(session, user.id, conversation_id)
+    return await conversation_service.create(session, user.id, message)
 
 
 # Runs one turn: start → delta… → done, or error.
-# Holds no database connection while the reply streams: it takes one only to save the turn.
+# Holds no database session while the reply streams: it takes one only to save the turn.
 async def run_turn(
-    pool: AsyncConnectionPool,
+    sessions: Sessions,
     user: User,
     conv: Conversation,
     message: str,
@@ -52,10 +52,10 @@ async def run_turn(
             ) as (forgejo, forgejo_perms),
             agent.run_stream(
                 message,
-                message_history=conv.history,
+                message_history=conv.model_history,
                 deps=AgentDeps(
                     user=user,
-                    db=pool,
+                    sessions=sessions,
                     repo=None,
                     forgejo=forgejo,
                     forgejo_perms=forgejo_perms,
@@ -81,9 +81,9 @@ async def run_turn(
     # Only completed turns are saved; if the client stops mid-reply, nothing is recorded.
     # A failed save is an error event, never a `done`: the reply was shown but isn't stored.
     try:
-        async with pool.connection() as conn:
-            await store.record_turn(
-                conn, user.id, conv.id, message, reply, history, model_id
+        async with sessions.begin() as session:
+            await conversation_service.record_turn(
+                session, user.id, conv.id, message, reply, history, model_id
             )
     except Exception:
         logger.exception("saving the turn failed (conversation %s)", conv.id)

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from .core.config import model_registry
+from ..core.config import model_registry
 
 router = APIRouter()
 

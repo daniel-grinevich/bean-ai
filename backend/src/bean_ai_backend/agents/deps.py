@@ -1,10 +1,9 @@
 from dataclasses import dataclass
 
-from psycopg_pool import AsyncConnectionPool
-
-from ..code_repos import RepoSource
-from ..forgejo import ForgejoClient
-from ..users.service import User
+from ..core.database import Sessions
+from ..lib.code_repos import RepoSource
+from ..lib.forgejo import ForgejoClient
+from ..models.user import User
 
 
 @dataclass
@@ -17,9 +16,8 @@ class AgentDeps:
 
     # Who is asking. Required: no agent runs without a logged-in user.
     user: User
-    # bean's Postgres, for tools that record what they did (apps.service,
-    # pull_requests.service). Take a connection with `async with db.connection() as conn:`.
-    db: AsyncConnectionPool
+    # bean's Postgres, for tools that record what they did (services/apps/). One unit of work per step: `async with sessions.begin() as session:`.
+    sessions: Sessions
     repo: RepoSource | None = None
     # bean-bot (write:repository, write:issue, read:organization): reads repos, pushes bean/*
     # branches, opens PRs. None when FORGEJO_URL or FORGEJO_TOKEN isn't set.

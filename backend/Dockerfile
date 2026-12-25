@@ -20,6 +20,9 @@ RUN groupadd --system --gid 10001 bean && useradd --system --uid 10001 --gid bea
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY models.yaml ./
+# Migrations run at startup from the working directory (core/constants.py ALEMBIC_INI).
+COPY alembic.ini ./
+COPY alembic ./alembic
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYDANTIC_AI_NO_BANNER=1

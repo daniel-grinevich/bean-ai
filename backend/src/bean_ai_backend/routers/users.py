@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
-from .dependencies import CurrentUserDep
-from .schemas import Me
+from ..core.auth import CurrentUserDep
+from ..schemas.users import Me
 
 router = APIRouter()
 

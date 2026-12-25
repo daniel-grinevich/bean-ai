@@ -1,17 +1,26 @@
-from collections.abc import AsyncIterator
-from pathlib import Path
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from psycopg import AsyncConnection, errors
-from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
+from psycopg import errors
+from pydantic_ai.messages import (
+    BinaryContent,
+    ModelMessagesTypeAdapter,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    UserPromptPart,
+)
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
-from bean_ai_backend.apps import service as app_requests
-from bean_ai_backend.conversations import service as store
-from bean_ai_backend.db.migrate import MIGRATIONS_DIR, migrate
-from bean_ai_backend.pull_requests import service as pull_requests
-from bean_ai_backend.users import service as users
-from bean_ai_backend.users.service import User
+from bean_ai_backend.core.database import Sessions, make_sessions, open_engine
+from bean_ai_backend.models.user import User
+from bean_ai_backend.services import users as user_service
+from bean_ai_backend.services.apps import pull_requests as pull_request_service
+from bean_ai_backend.services.apps import requests as app_service
+from bean_ai_backend.services.chat import conversations as conversation_service
 
 pytestmark = pytest.mark.anyio
 
@@ -22,132 +31,143 @@ def anyio_backend() -> str:
 
 
 @pytest.fixture
-async def conn(database_url: str) -> AsyncIterator[AsyncConnection]:
-    # autocommit: each statement stands alone, so a refused one doesn't poison the next.
-    async with await AsyncConnection.connect(database_url, autocommit=True) as c:
-        yield c
+async def sessions(database_url: str) -> AsyncIterator[Sessions]:
+    async with open_engine(database_url) as engine:
+        yield make_sessions(engine)
 
 
 @pytest.fixture
-async def alice(conn: AsyncConnection) -> User:
-    return await users.upsert_from_identity(conn, "alice-sub", "alice@example.com")
+def run(sessions: Sessions) -> Callable[..., Awaitable[Any]]:
+    """Call one service function in its own unit of work, as the routers and tools do."""
+
+    async def call(fn: Callable[..., Awaitable[Any]], *args: Any, **kwargs: Any) -> Any:
+        async with sessions.begin() as session:
+            return await fn(session, *args, **kwargs)
+
+    return call
 
 
-# Migrations
-
-
-async def test_migrating_again_is_a_no_op(
-    database_url: str, conn: AsyncConnection
-) -> None:
-    # The template was migrated by the fixture; the app's lifespan migrates again on every start.
-    assert await migrate(database_url) == []
-    cur = await conn.execute("select name from schema_migrations order by name")
-    assert [r[0] for r in await cur.fetchall()] == sorted(
-        p.name for p in MIGRATIONS_DIR.glob("*.sql")
+@pytest.fixture
+async def alice(run: Callable[..., Awaitable[Any]]) -> User:
+    return await run(
+        user_service.upsert_from_identity, "alice-sub", "alice@example.com"
     )
 
 
-async def test_a_failing_migration_leaves_nothing_behind(
-    database_url: str, conn: AsyncConnection, tmp_path: Path
-) -> None:
-    (tmp_path / "0001_ok.sql").write_text("create table ok_table (id int);")
-    (tmp_path / "0002_bad.sql").write_text(
-        "create table half_done (id int); select * from no_such_table;"
-    )
-    with pytest.raises(errors.UndefinedTable):
-        await migrate(database_url, tmp_path)
+def violates(error: type[Exception]) -> Any:
+    """pytest.raises for an IntegrityError whose Postgres error is `error`."""
+    return pytest.raises(IntegrityError, check=lambda e: isinstance(e.orig, error))
 
-    cur = await conn.execute(
-        "select to_regclass('ok_table') is not null, to_regclass('half_done') is not null"
-    )
-    # 0001 committed on its own; 0002 rolled back entirely, and isn't recorded.
-    assert await cur.fetchone() == (True, False)
-    cur = await conn.execute(
-        "select name from schema_migrations where name in (%s, %s)",
-        ("0001_ok.sql", "0002_bad.sql"),
-    )
-    assert [r[0] for r in await cur.fetchall()] == ["0001_ok.sql"]
-    # The advisory lock went with the failed transaction: the next run gets it at once.
-    (tmp_path / "0002_bad.sql").write_text("create table half_done (id int);")
-    assert await migrate(database_url, tmp_path) == ["0002_bad.sql"]
+
+async def execute(sessions: Sessions, sql: str, **params: Any) -> None:
+    async with sessions.begin() as session:
+        await session.execute(text(sql), params)
 
 
 # Users
 
 
-async def test_upsert_keeps_one_row_per_sub(conn: AsyncConnection, alice: User) -> None:
-    again = await users.upsert_from_identity(conn, "alice-sub", "alice@new.example")
+async def test_upsert_keeps_one_row_per_sub(run, alice: User) -> None:
+    again = await run(
+        user_service.upsert_from_identity, "alice-sub", "alice@new.example"
+    )
     assert again.id == alice.id
     assert again.email == "alice@new.example"
 
 
-async def test_forgejo_username_is_unique_ignoring_case(
-    conn: AsyncConnection, alice: User
-) -> None:
-    bob = await users.upsert_from_identity(conn, "bob-sub", "bob@example.com")
-    await users.set_forgejo_username(conn, alice.id, "Alice")
-    with pytest.raises(errors.UniqueViolation):
-        await users.set_forgejo_username(conn, bob.id, "alice")
-    with pytest.raises(errors.CheckViolation):
-        await users.set_forgejo_username(conn, bob.id, "bob smith")
-    with pytest.raises(users.UserNotFound):
-        await users.set_forgejo_username(conn, uuid4(), "nobody")
-    again = await users.upsert_from_identity(conn, "alice-sub", "alice@example.com")
+async def test_forgejo_username_is_unique_ignoring_case(run, alice: User) -> None:
+    bob = await run(user_service.upsert_from_identity, "bob-sub", "bob@example.com")
+    await run(user_service.set_forgejo_username, alice.id, "Alice")
+    with pytest.raises(user_service.ForgejoUsernameTaken):
+        await run(user_service.set_forgejo_username, bob.id, "alice")
+    with violates(errors.CheckViolation):
+        await run(user_service.set_forgejo_username, bob.id, "bob smith")
+    with pytest.raises(user_service.UserNotFound):
+        await run(user_service.set_forgejo_username, uuid4(), "nobody")
+    again = await run(
+        user_service.upsert_from_identity, "alice-sub", "alice@example.com"
+    )
     assert again.forgejo_username == "Alice"
 
 
 # Conversations
 
 
-async def test_history_round_trips_through_jsonb(
-    conn: AsyncConnection, alice: User
-) -> None:
-    conv = await store.create(conn, alice.id, "  what   is\nup " + "x" * 80)
+async def test_history_round_trips_through_jsonb(run, alice: User) -> None:
+    conv = await run(
+        conversation_service.create, alice.id, "  what   is\nup " + "x" * 80
+    )
     assert conv.title == "what is up " + "x" * 46 + "…"
+    assert conv.model_history == []
     history = [
-        ModelRequest(parts=[UserPromptPart(content="what is up")]),
+        ModelRequest(
+            parts=[
+                UserPromptPart(
+                    content=[
+                        "what is up",
+                        BinaryContent(data=b"\x00\xffpng", media_type="image/png"),
+                    ]
+                )
+            ]
+        ),
         ModelResponse(parts=[TextPart(content="not much")], model_name="m"),
     ]
-    await store.record_turn(
-        conn, alice.id, conv.id, "what is up", "not much", history, "m"
+    await run(
+        conversation_service.record_turn,
+        alice.id,
+        conv.id,
+        "what is up",
+        "not much",
+        history,
+        "m",
     )
 
-    loaded = await store.require(conn, alice.id, conv.id)
-    assert loaded.history == history
+    loaded = await run(conversation_service.require, alice.id, conv.id)
+    # Exactly what the pre-ORM store loaded: its JSON text through Pydantic AI's adapter.
+    assert loaded.model_history == ModelMessagesTypeAdapter.validate_json(
+        ModelMessagesTypeAdapter.dump_json(history)
+    )
+    assert loaded.model_history[0].parts[0].content[1].data == b"\x00\xffpng"
     assert [(m.role, m.content, m.model) for m in loaded.messages] == [
         ("user", "what is up", None),
         ("assistant", "not much", "m"),
     ]
+    [item] = await run(conversation_service.list_for_user, alice.id)
+    assert (item.id, item.message_count) == (conv.id, 2)
 
 
-async def test_record_turn_on_a_deleted_conversation_raises(
-    conn: AsyncConnection, alice: User
-) -> None:
-    conv = await store.create(conn, alice.id, "hi")
-    assert await store.delete(conn, alice.id, conv.id)
-    with pytest.raises(store.ConversationNotFound):
-        await store.record_turn(conn, alice.id, conv.id, "hi", "yo", [], "m")
+async def test_record_turn_on_a_deleted_conversation_raises(run, alice: User) -> None:
+    conv = await run(conversation_service.create, alice.id, "hi")
+    assert await run(conversation_service.delete, alice.id, conv.id)
+    assert not await run(conversation_service.delete, alice.id, conv.id)
+    with pytest.raises(conversation_service.ConversationNotFound):
+        await run(
+            conversation_service.record_turn, alice.id, conv.id, "hi", "yo", [], "m"
+        )
 
 
 async def test_messages_need_a_model_only_when_assistant(
-    conn: AsyncConnection, alice: User
+    run, sessions: Sessions, alice: User
 ) -> None:
-    conv = await store.create(conn, alice.id, "hi")
+    conv = await run(conversation_service.create, alice.id, "hi")
     for role, model in [("assistant", None), ("user", "m"), ("system", None)]:
-        with pytest.raises(errors.CheckViolation):
-            await conn.execute(
+        with violates(errors.CheckViolation):
+            await execute(
+                sessions,
                 "insert into messages (conversation_id, position, role, content, model)"
-                " values (%s, 0, %s, 'x', %s)",
-                (conv.id, role, model),
+                " values (:conv, 0, :role, 'x', :model)",
+                conv=conv.id,
+                role=role,
+                model=model,
             )
 
 
 # App requests and agent PRs
 
 
-async def test_app_request_lifecycle(conn: AsyncConnection, alice: User) -> None:
-    req = await app_requests.record_opening(
-        conn,
+async def test_app_request_lifecycle(run, alice: User) -> None:
+    req = await run(
+        app_service.record_opening,
         user_id=alice.id,
         name="coffee",
         template="template-static",
@@ -155,35 +175,44 @@ async def test_app_request_lifecycle(conn: AsyncConnection, alice: User) -> None
     )
     assert (req.status, req.catalog_pr_number) == ("opening", None)
 
-    opened = await app_requests.mark_open(
-        conn, req.id, pr_number=7, pr_url="https://git.example/apps/catalog/pulls/7"
+    opened = await run(
+        app_service.mark_open,
+        req.id,
+        pr_number=7,
+        pr_url="https://git.example/apps/catalog/pulls/7",
     )
     assert (opened.status, opened.catalog_pr_number) == ("open", 7)
-    with pytest.raises(app_requests.NotOpening):
-        await app_requests.mark_failed(conn, req.id, error="too late")
+    with pytest.raises(app_service.NotOpening):
+        await run(app_service.mark_failed, req.id, error="too late")
 
     # The name is taken while the request is live...
-    with pytest.raises(app_requests.AppNameTaken):
-        await app_requests.record_opening(
-            conn,
+    with pytest.raises(app_service.AppNameTaken):
+        await run(
+            app_service.record_opening,
             user_id=alice.id,
             name="coffee",
             template="template-static",
             description="",
         )
-    assert [r.id for r in await app_requests.list_for_user(conn, alice.id)] == [req.id]
+    assert [r.id for r in await run(app_service.list_for_user, alice.id)] == [req.id]
 
 
-async def test_a_failed_app_request_frees_its_name(
-    conn: AsyncConnection, alice: User
-) -> None:
-    req = await app_requests.record_opening(
-        conn, user_id=alice.id, name="tea", template="template-dynamic", description=""
+async def test_a_failed_app_request_frees_its_name(run, alice: User) -> None:
+    req = await run(
+        app_service.record_opening,
+        user_id=alice.id,
+        name="tea",
+        template="template-dynamic",
+        description="",
     )
-    failed = await app_requests.mark_failed(conn, req.id, error="Forgejo said 500")
+    failed = await run(app_service.mark_failed, req.id, error="Forgejo said 500")
     assert (failed.status, failed.error) == ("failed", "Forgejo said 500")
-    again = await app_requests.record_opening(
-        conn, user_id=alice.id, name="tea", template="template-tanstack", description=""
+    again = await run(
+        app_service.record_opening,
+        user_id=alice.id,
+        name="tea",
+        template="template-tanstack",
+        description="",
     )
     assert again.status == "opening"
 
@@ -199,43 +228,47 @@ async def test_a_failed_app_request_frees_its_name(
     ],
 )
 async def test_app_request_names_and_templates_are_checked(
-    conn: AsyncConnection, alice: User, name: str, template: str
+    run, alice: User, name: str, template: str
 ) -> None:
-    with pytest.raises(errors.CheckViolation):
-        await app_requests.record_opening(
-            conn,
+    with violates(errors.CheckViolation):
+        await run(
+            app_service.record_opening,
             user_id=alice.id,
             name=name,
             template=template,
-            description="",  # type: ignore[arg-type]
+            description="",
         )
 
 
-async def test_app_requests_and_prs_need_a_real_user(conn: AsyncConnection) -> None:
-    with pytest.raises(errors.ForeignKeyViolation):
-        await app_requests.record_opening(
-            conn,
+async def test_app_requests_and_prs_need_a_real_user(run) -> None:
+    with violates(errors.ForeignKeyViolation):
+        await run(
+            app_service.record_opening,
             user_id=uuid4(),
             name="ghost",
             template="template-static",
             description="",
         )
-    with pytest.raises(errors.ForeignKeyViolation):
-        await pull_requests.record_opening(
-            conn, user_id=uuid4(), repo_owner="apps", repo_name="ghost", head_branch="b"
+    with violates(errors.ForeignKeyViolation):
+        await run(
+            pull_request_service.record_opening,
+            user_id=uuid4(),
+            repo_owner="apps",
+            repo_name="ghost",
+            head_branch="b",
         )
 
 
-async def test_pull_request_lifecycle(conn: AsyncConnection, alice: User) -> None:
-    req = await app_requests.record_opening(
-        conn,
+async def test_pull_request_lifecycle(run, alice: User) -> None:
+    req = await run(
+        app_service.record_opening,
         user_id=alice.id,
         name="coffee",
         template="template-static",
         description="",
     )
-    pr = await pull_requests.record_opening(
-        conn,
+    pr = await run(
+        pull_request_service.record_opening,
         user_id=alice.id,
         app_request_id=req.id,
         repo_owner="apps",
@@ -243,43 +276,52 @@ async def test_pull_request_lifecycle(conn: AsyncConnection, alice: User) -> Non
         head_branch="bean/add-menu",
     )
     assert (pr.status, pr.base_branch, pr.pr_number) == ("opening", "main", None)
-    opened = await pull_requests.mark_open(
-        conn, pr.id, pr_number=3, pr_url="https://git.example/apps/coffee/pulls/3"
+    opened = await run(
+        pull_request_service.mark_open,
+        pr.id,
+        pr_number=3,
+        pr_url="https://git.example/apps/coffee/pulls/3",
     )
     assert (opened.status, opened.pr_number) == ("open", 3)
-    with pytest.raises(pull_requests.NotOpening):
-        await pull_requests.mark_open(conn, pr.id, pr_number=4, pr_url="u")
+    with pytest.raises(pull_request_service.NotOpening):
+        await run(pull_request_service.mark_open, pr.id, pr_number=4, pr_url="u")
 
     # The same PR number can't be recorded twice for one repo.
-    other = await pull_requests.record_opening(
-        conn,
+    other = await run(
+        pull_request_service.record_opening,
         user_id=alice.id,
         repo_owner="apps",
         repo_name="coffee",
         head_branch="bean/x",
     )
-    with pytest.raises(errors.UniqueViolation):
-        await pull_requests.mark_open(conn, other.id, pr_number=3, pr_url="u")
-    failed = await pull_requests.mark_failed(conn, other.id, error="branch missing")
+    with violates(errors.UniqueViolation):
+        await run(pull_request_service.mark_open, other.id, pr_number=3, pr_url="u")
+    failed = await run(
+        pull_request_service.mark_failed, other.id, error="branch missing"
+    )
     assert failed.status == "failed"
-    assert {p.id for p in await pull_requests.list_for_user(conn, alice.id)} == {
+    assert {p.id for p in await run(pull_request_service.list_for_user, alice.id)} == {
         pr.id,
         other.id,
     }
 
 
-async def test_status_and_pr_fields_must_agree(
-    conn: AsyncConnection, alice: User
-) -> None:
+async def test_status_and_pr_fields_must_agree(sessions: Sessions, alice: User) -> None:
     # 'open' without a number, and 'failed' without an error, are refused by the table itself.
     for status, number, error in [
         ("open", None, None),
         ("failed", None, None),
         ("opening", 1, None),
     ]:
-        with pytest.raises(errors.CheckViolation):
-            await conn.execute(
+        with violates(errors.CheckViolation):
+            await execute(
+                sessions,
                 "insert into agent_pull_requests (user_id, repo_owner, repo_name, head_branch,"
-                " status, pr_number, pr_url, error) values (%s, 'apps', 'r', 'b', %s, %s, %s, %s)",
-                (alice.id, status, number, "u" if number else None, error),
+                " status, pr_number, pr_url, error)"
+                " values (:user, 'apps', 'r', 'b', :status, :number, :url, :error)",
+                user=alice.id,
+                status=status,
+                number=number,
+                url="u" if number else None,
+                error=error,
             )

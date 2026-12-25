@@ -4,13 +4,13 @@ import httpx
 import pytest
 from forgejo_fake import BOT_TOKEN, URL, FakeForgejo
 
-from bean_ai_backend.forgejo import (
+from bean_ai_backend.lib.forgejo import (
     ForgejoClient,
     ForgejoError,
     ForgejoUnreachable,
     open_clients,
 )
-from bean_ai_backend.forgejo.client import FileChange, TooLarge
+from bean_ai_backend.lib.forgejo.client import FileChange, TooLarge
 
 pytestmark = pytest.mark.anyio
 

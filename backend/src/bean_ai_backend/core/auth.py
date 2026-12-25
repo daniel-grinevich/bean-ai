@@ -16,8 +16,9 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from ..core.database import PoolDep
-from .service import User, upsert_from_identity
+from ..models.user import User
+from ..services.users import upsert_from_identity
+from .database import SessionsDep
 
 logger = logging.getLogger("bean")
 
@@ -43,7 +44,7 @@ def read_proxy_identity(request: Request) -> ProxyIdentity | None:
     return ProxyIdentity(sub=sub, email=email)
 
 
-async def current_user(request: Request, pool: PoolDep) -> User:
+async def current_user(request: Request, sessions: SessionsDep) -> User:
     """The logged-in user (created on their first request). 401 without identity headers."""
     identity = read_proxy_identity(request)
     if identity is None:
@@ -55,8 +56,8 @@ async def current_user(request: Request, pool: PoolDep) -> User:
             EMAIL_HEADER,
         )
         raise HTTPException(status_code=401, detail="Not logged in")
-    async with pool.connection() as conn:
-        return await upsert_from_identity(conn, identity.sub, identity.email)
+    async with sessions.begin() as session:
+        return await upsert_from_identity(session, identity.sub, identity.email)
 
 
 CurrentUserDep = Annotated[User, Depends(current_user)]

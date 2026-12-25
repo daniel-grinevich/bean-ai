@@ -16,7 +16,7 @@ from bean_ai_backend.agents.registry import (
 )
 from bean_ai_backend.agents.tools import CAPABILITY_TYPES
 from bean_ai_backend.core.config import settings
-from bean_ai_backend.forgejo import ForgejoClient
+from bean_ai_backend.lib.forgejo import ForgejoClient
 
 CLAUDE = "claude-sonnet-5"
 

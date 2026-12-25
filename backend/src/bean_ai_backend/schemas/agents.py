@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from .llms import Provider
+from ..agents.llms import Provider
 
 
 class AgentInfo(BaseModel):

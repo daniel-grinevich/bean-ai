@@ -1,7 +1,7 @@
 """Senior Dev Daniel's tools for the app platform: read `apps/*` repos, request apps, open PRs.
 
 Forgejo does the work as bean-bot; before anything touches a repo, bean-perms asks Forgejo live
-whether the logged-in user could do it themselves (forgejo/permissions.py). Nothing is cached
+whether the logged-in user could do it themselves (lib/forgejo/permissions.py). Nothing is cached
 between calls.
 
 Failure handling, per path:
@@ -22,13 +22,31 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
-from psycopg import errors as pg_errors
 from pydantic import BaseModel, Field
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
 
-from ...apps import service as app_requests
-from ...apps.catalog import (
+from ...core.config import settings
+from ...lib.code_repos import RepoError, repo_path
+from ...lib.code_repos.forgejo import ForgejoRepoSource
+from ...lib.forgejo.client import (
+    FileChange,
+    ForgejoClient,
+    ForgejoError,
+    ForgejoUnreachable,
+)
+from ...lib.forgejo.permissions import (
+    AccessDenied,
+    UnknownForgejoUser,
+    UserAccess,
+    find_username,
+)
+from ...models.app_request import AppRequest
+from ...models.pull_request import AgentPullRequest
+from ...services import users as user_service
+from ...services.apps import pull_requests as pull_request_service
+from ...services.apps import requests as app_service
+from ...services.apps.catalog import (
     APPS_ORG,
     CATALOG_REPO,
     MAX_DESCRIPTION,
@@ -39,23 +57,6 @@ from ...apps.catalog import (
     entry_json,
     entry_path,
 )
-from ...code_repos import RepoError, repo_path
-from ...code_repos.forgejo import ForgejoRepoSource
-from ...core.config import settings
-from ...forgejo.client import (
-    FileChange,
-    ForgejoClient,
-    ForgejoError,
-    ForgejoUnreachable,
-)
-from ...forgejo.permissions import (
-    AccessDenied,
-    UnknownForgejoUser,
-    UserAccess,
-    find_username,
-)
-from ...pull_requests import service as pull_requests
-from ...users import service as users
 from ..deps import AgentDeps
 from ..errors import AgentUnavailable
 from .engineering import MAX_BYTES, file_text
@@ -132,9 +133,9 @@ async def _db[T](
     *args: Any,
     **kwargs: Any,
 ) -> T:
-    """Run one *.service function on its own connection (committed when it returns)."""
-    async with ctx.deps.db.connection() as conn:
-        return await fn(conn, *args, **kwargs)
+    """Run one services function in its own unit of work (committed when it returns)."""
+    async with ctx.deps.sessions.begin() as session:
+        return await fn(session, *args, **kwargs)
 
 
 async def _username(ctx: RunContext[AgentDeps]) -> str:
@@ -144,8 +145,8 @@ async def _username(ctx: RunContext[AgentDeps]) -> str:
         return user.forgejo_username
     name = await find_username(_perms(ctx), APPS_ORG, user.email)
     try:
-        await _db(ctx, users.set_forgejo_username, user.id, name)
-    except pg_errors.UniqueViolation:
+        await _db(ctx, user_service.set_forgejo_username, user.id, name)
+    except user_service.ForgejoUsernameTaken:
         logger.warning(
             "Forgejo user %s matches %s but another bean user has it", name, user.email
         )
@@ -376,15 +377,13 @@ async def _mark_open(
 
 async def _record_opening(
     ctx: RunContext[AgentDeps],
-    fn: Callable[
-        ..., Awaitable[app_requests.AppRequest | pull_requests.AgentPullRequest]
-    ],
+    fn: Callable[..., Awaitable[AppRequest | AgentPullRequest]],
     **fields: Any,
 ) -> UUID:
     """Insert the 'opening' row and return its id. Nothing is opened in Forgejo without it."""
     try:
         return (await _db(ctx, fn, **fields)).id
-    except app_requests.AppNameTaken:
+    except app_service.AppNameTaken:
         raise ModelRetry(
             f"Someone already asked bean for an app called {fields.get('name')} and that request "
             f"is still open or merged. Pick another name, or check list_apps."
@@ -525,7 +524,7 @@ async def request_app(
 
     row_id = await _record_opening(
         ctx,
-        app_requests.record_opening,
+        app_service.record_opening,
         user_id=ctx.deps.user.id,
         name=name,
         template=template,
@@ -557,10 +556,10 @@ async def request_app(
             f"Opened by bean (Senior Dev Daniel) for Forgejo user {username}. Merging asks the "
             f"reconciler to create the repo."
         ),
-        mark_failed=app_requests.mark_failed,
+        mark_failed=app_service.mark_failed,
         row_id=row_id,
     )
-    note = await _mark_open(ctx, app_requests.mark_open, row_id, number, url)
+    note = await _mark_open(ctx, app_service.mark_open, row_id, number, url)
     logger.info("opened catalog PR %s for %s (%s)", url, name, _who(ctx))
     return (
         f"Opened PR #{number} on {APPS_ORG}/{CATALOG_REPO}: {url}{note}. It asks for "
@@ -707,7 +706,7 @@ async def propose_change(
 
     row_id = await _record_opening(
         ctx,
-        pull_requests.record_opening,
+        pull_request_service.record_opening,
         user_id=ctx.deps.user.id,
         repo_owner=APPS_ORG,
         repo_name=repo,
@@ -726,10 +725,10 @@ async def propose_change(
             f"{description.strip()}\n\n---\nOpened by bean (Senior Dev Daniel) for Forgejo user "
             f"{username}. Merging deploys it to {app_url(repo)}."
         ),
-        mark_failed=pull_requests.mark_failed,
+        mark_failed=pull_request_service.mark_failed,
         row_id=row_id,
     )
-    note = await _mark_open(ctx, pull_requests.mark_open, row_id, number, url)
+    note = await _mark_open(ctx, pull_request_service.mark_open, row_id, number, url)
     logger.info("opened PR %s on %s/%s (%s)", url, APPS_ORG, repo, _who(ctx))
     return (
         f"Opened PR #{number} on {APPS_ORG}/{repo}: {url}{note}, branch {branch}, commit "

@@ -6,8 +6,8 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from bean_ai_backend.agents.factory import get_agent
-from bean_ai_backend.conversations import service as store
 from bean_ai_backend.core.config import agents, model_registry, settings
+from bean_ai_backend.services.chat import conversations as conversation_service
 
 BOB = {"X-Forwarded-User": "bob-sub", "X-Forwarded-Email": "bob@example.com"}
 
@@ -146,8 +146,26 @@ def test_a_failed_save_is_an_error_not_done(
     async def broken(*args, **kwargs) -> None:
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(store, "record_turn", broken)
+    monkeypatch.setattr(conversation_service, "record_turn", broken)
     evs = chat(client, "hello")
     assert evs[-1][0] == "error"
     assert "couldn't be saved" in evs[-1][1]["message"]
     assert ("done", {}) not in evs
+
+
+def test_no_database_connection_is_held_while_the_reply_streams(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool = client.app.state.sessions.kw["bind"].pool  # type: ignore[attr-defined]
+    checked_out: list[int] = []
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo):
+        checked_out.append(pool.checkedout())
+        yield "hi"
+
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    with get_agent(agents.default, model_registry.default).override(
+        model=FunctionModel(stream_function=stream)
+    ):
+        assert chat(client, "hello")[-1] == ("done", {})
+    assert checked_out == [0]

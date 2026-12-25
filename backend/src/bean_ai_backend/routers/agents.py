@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from ..core.config import agents, model_registry, settings
-from .schemas import AgentInfo, AgentList, ModelInfo, ModelList
+from ..schemas.agents import AgentInfo, AgentList, ModelInfo, ModelList
 
 router = APIRouter()
 

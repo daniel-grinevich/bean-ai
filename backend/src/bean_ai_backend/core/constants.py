@@ -1,0 +1,19 @@
+from pathlib import Path
+
+POOL_SIZE = 5
+POOL_TIMEOUT_SECONDS = 10
+CONNECT_TIMEOUT_SECONDS = 10
+
+# Postgres's own default names, so models and migrations agree on every constraint's name.
+NAMING_CONVENTION = {
+    "pk": "%(table_name)s_pkey",
+    "fk": "%(table_name)s_%(column_0_name)s_fkey",
+    "uq": "%(table_name)s_%(column_0_N_name)s_key",
+}
+
+# Relative to the working directory, like models.yaml: backend/ locally, /app in the image.
+ALEMBIC_INI = Path("alembic.ini")
+ALEMBIC_VERSION_TABLE = "alembic_version"
+# Pods starting at the same time wait for each other on this.
+MIGRATION_LOCK_KEY = 7_317_291_004
+MIGRATION_LOCK_TIMEOUT = "30s"
