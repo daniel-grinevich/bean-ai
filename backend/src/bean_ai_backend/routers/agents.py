@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
-from ..core.config import agents, model_registry, settings
+from ..agents.factory import is_available
+from ..core.config import agents, model_registry
 from ..schemas.agents import AgentInfo, AgentList, ModelInfo, ModelList
 
 router = APIRouter()
@@ -29,7 +30,7 @@ async def list_models() -> ModelList:
                 id=m.id,
                 label=m.label,
                 provider=m.provider,
-                available=bool(settings.api_key(m.provider)),
+                available=is_available(m),
             )
             for m in model_registry.enabled()
         ],

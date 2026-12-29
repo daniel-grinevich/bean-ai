@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from ..agents.llms import Provider, load_registry
+from ..agents.llms import KeyProvider, load_registry
 from ..agents.registry import load_agents
 
 
@@ -33,15 +33,11 @@ class Settings(BaseSettings):
     phoenix_api_key: str = Field(default="", repr=False)
     # Where this server runs; tags every trace and names the prompt version tag it runs.
     environment: Literal["local", "staging", "production"] = "local"
-    # Forgejo, e.g. https://git.tailf9a785.ts.net. Senior Dev Daniel's app tools need it and both
-    # tokens below; without any of the three that agent refuses to run (the others still work).
-    forgejo_url: str = ""
-    # bean-bot's token (write:repository, write:issue, read:organization): reads, branches, PRs.
-    forgejo_token: str = Field(default="", repr=False)
-    # bean-perms' token (an `apps` owner, read:organization only): permission checks only.
-    forgejo_perms_token: str = Field(default="", repr=False)
+    # Our vLLM server, without /v1, e.g. http://vllm.vllm.svc.cluster.local:8000. Unset: local
+    # models show as unavailable.
+    vllm_url: str = ""
 
-    def api_key(self, provider: Provider) -> str:
+    def api_key(self, provider: KeyProvider) -> str:
         return {
             "anthropic": self.anthropic_api_key,
             "openrouter": self.open_router_key,

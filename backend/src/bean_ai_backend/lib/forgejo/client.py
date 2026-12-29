@@ -7,13 +7,13 @@ or TLS failure, timeout, or a 5xx). Callers decide what each status means for th
 
 import base64
 import re
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Literal, Self
 from urllib.parse import quote
 
 import httpx
+
+from .config import ForgejoSettings
 
 TIMEOUT_SECONDS = 15.0
 # Forgejo's own cap on a page of tree entries is [api] DEFAULT_GIT_TREES_PER_PAGE (1000 by default).
@@ -420,19 +420,36 @@ class ForgejoClient:
         ]
 
 
-@asynccontextmanager
-async def open_clients(
-    url: str, token: str, perms_token: str
-) -> AsyncIterator[tuple[ForgejoClient | None, ForgejoClient | None]]:
-    """bean-bot's and bean-perms' clients for one chat turn, closed when it ends.
+@dataclass(frozen=True)
+class Forgejo:
+    """bean's two Forgejo accounts, opened and closed together.
 
-    A client whose URL or token isn't set is None; AppPlatform refuses to run without both.
+    They are separate so that neither token can do everything: `bot` can write but can't see who is
+    in which team, and `perms` can see that but can't write.
     """
-    bot = ForgejoClient(url, token) if url and token else None
-    perms = ForgejoClient(url, perms_token) if url and perms_token else None
-    try:
-        yield bot, perms
-    finally:
-        for client in (bot, perms):
-            if client is not None:
-                await client.aclose()
+
+    # bean-bot (write:repository, write:issue, read:organization): reads repos, pushes bean/*
+    # branches, opens PRs.
+    bot: ForgejoClient
+    # bean-perms (apps Owners, read:organization only): asks who is in which team.
+    perms: ForgejoClient
+
+    @classmethod
+    def from_env(cls) -> Self | None:
+        """None unless every Forgejo setting is set."""
+        env = ForgejoSettings()
+        if env.missing():
+            return None
+        return cls(
+            bot=ForgejoClient(env.url, env.token),
+            perms=ForgejoClient(env.url, env.perms_token),
+        )
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        try:
+            await self.bot.aclose()
+        finally:
+            await self.perms.aclose()

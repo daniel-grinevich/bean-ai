@@ -1,8 +1,13 @@
 from dataclasses import dataclass
+from typing import Annotated
 
-from ..core.database import Sessions
+from fastapi import Depends
+
+from ..core.auth import CurrentUserDep
+from ..core.connections import ConnectionsDep
+from ..core.database import Sessions, SessionsDep
 from ..lib.code_repos import RepoSource
-from ..lib.forgejo import ForgejoClient
+from ..lib.forgejo import Forgejo
 from ..models.user import User
 
 
@@ -19,9 +24,14 @@ class AgentDeps:
     # bean's Postgres, for tools that record what they did (services/apps/). One unit of work per step: `async with sessions.begin() as session:`.
     sessions: Sessions
     repo: RepoSource | None = None
-    # bean-bot (write:repository, write:issue, read:organization): reads repos, pushes bean/*
-    # branches, opens PRs. None when FORGEJO_URL or FORGEJO_TOKEN isn't set.
-    forgejo: ForgejoClient | None = None
-    # bean-perms (apps Owners, read:organization only): asks Forgejo who is in which team, for the
-    # permission checks. None when FORGEJO_URL or FORGEJO_PERMS_TOKEN isn't set.
-    forgejo_perms: ForgejoClient | None = None
+    # None when any of FORGEJO_URL, FORGEJO_TOKEN and FORGEJO_PERMS_TOKEN isn't set.
+    forgejo: Forgejo | None = None
+
+
+def get_agent_deps(
+    user: CurrentUserDep, sessions: SessionsDep, connections: ConnectionsDep
+) -> AgentDeps:
+    return AgentDeps(user=user, sessions=sessions, forgejo=connections.forgejo)
+
+
+AgentDepsDep = Annotated[AgentDeps, Depends(get_agent_deps)]

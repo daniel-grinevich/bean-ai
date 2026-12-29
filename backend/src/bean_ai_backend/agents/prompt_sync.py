@@ -15,6 +15,7 @@ Outcome = Literal["created", "updated", "unchanged"]
 PHOENIX_PROVIDERS: dict[Provider, str] = {
     "anthropic": "ANTHROPIC",
     "openrouter": "OPENAI",
+    "vllm": "OPENAI",
 }
 
 

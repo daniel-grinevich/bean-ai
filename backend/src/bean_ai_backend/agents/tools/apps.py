@@ -26,9 +26,9 @@ from pydantic import BaseModel, Field
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability
 
-from ...core.config import settings
 from ...lib.code_repos import RepoError, repo_path
 from ...lib.code_repos.forgejo import ForgejoRepoSource
+from ...lib.forgejo import ForgejoSettings
 from ...lib.forgejo.client import (
     FileChange,
     ForgejoClient,
@@ -118,13 +118,13 @@ def _who(ctx: RunContext[AgentDeps]) -> str:
 def _bot(ctx: RunContext[AgentDeps]) -> ForgejoClient:
     # AppPlatform.before_run refuses runs without it.
     assert ctx.deps.forgejo is not None
-    return ctx.deps.forgejo
+    return ctx.deps.forgejo.bot
 
 
 def _perms(ctx: RunContext[AgentDeps]) -> ForgejoClient:
     # AppPlatform.before_run refuses runs without it.
-    assert ctx.deps.forgejo_perms is not None
-    return ctx.deps.forgejo_perms
+    assert ctx.deps.forgejo is not None
+    return ctx.deps.forgejo.perms
 
 
 async def _db[T](
@@ -746,18 +746,10 @@ class AppPlatform(AbstractCapability[AgentDeps]):
         return app_tools
 
     async def before_run(self, ctx: RunContext[AgentDeps]) -> None:
-        # Fail closed, before any model request: without both clients nothing here can work.
-        if ctx.deps.forgejo is not None and ctx.deps.forgejo_perms is not None:
+        # Fail closed, before any model request: without Forgejo nothing here can work.
+        if ctx.deps.forgejo is not None:
             return
-        missing = [
-            env
-            for env, value in (
-                ("FORGEJO_URL", settings.forgejo_url),
-                ("FORGEJO_TOKEN", settings.forgejo_token),
-                ("FORGEJO_PERMS_TOKEN", settings.forgejo_perms_token),
-            )
-            if not value
-        ]
+        missing = ForgejoSettings().missing()
         if missing:
             raise AgentUnavailable(
                 f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not set, so this "

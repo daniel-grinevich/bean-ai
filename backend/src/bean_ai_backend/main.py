@@ -9,6 +9,7 @@ from sqlalchemy import exc as sa_exc
 
 from .core.auth import current_user
 from .core.config import settings
+from .core.connections import open_connections
 from .core.database import make_sessions, open_engine
 from .core.migrate import migrate
 from .core.observability import setup_tracing
@@ -24,9 +25,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "DATABASE_URL is not set: bean keeps users and conversations in Postgres"
         )
     # Fails closed: an unreachable database or a failed migration stops the server from starting.
-    async with open_engine(settings.database_url) as engine:
+    async with (
+        open_engine(settings.database_url) as engine,
+        open_connections() as connections,
+    ):
         await migrate(engine)
         app.state.sessions = make_sessions(engine)
+        app.state.connections = connections
         yield
 
 

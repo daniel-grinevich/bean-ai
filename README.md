@@ -211,6 +211,7 @@ main.py             creates the app, CORS, includes the routers, sets up tracing
 core/               what every layer shares
   config.py         settings from env vars / backend/.env, and the loaded model and agent registries
   auth.py           the logged-in user from oauth2-proxy's headers: current_user / CurrentUserDep (401 without)
+  connections.py    clients for outside systems (lib/), opened once at start; add new ones here
   constants.py      pool sizes, the migration lock, the naming convention
   database.py       Base (the ORM's), the engine (opened in main's lifespan), SessionsDep
   migrate.py        at start: `alembic upgrade head`, in one transaction under a lock
@@ -233,6 +234,7 @@ services/           bean's own logic and rules
     requests.py     who asked for which app (the catalog PR), recorded by tools
     pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
 lib/                connections to outside systems; knows nothing about bean's rules
+  vllm/             the client that controls the vLLM server
   forgejo/          Forgejo API client and the live permission checks
   code_repos/       repositories agents read, behind one RepoSource protocol
     base.py         RepoSource, RepoError, repo_path() (the path rules every source applies)

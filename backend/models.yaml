@@ -6,7 +6,7 @@
 # Per model:
 #   id        what the API and the UI use to pick the model
 #   label     shown in the model picker
-#   provider  anthropic | openrouter
+#   provider  anthropic | openrouter | vllm
 #   model     the provider's model name
 #   enabled   false hides it everywhere (default true)
 #   settings  passed to Pydantic AI as model settings (max_tokens, temperature, ...)
@@ -41,3 +41,27 @@ models:
     enabled: true
     settings: {max_tokens: 64000}
 
+  # Local models on servero7's GPUs. vLLM loads one at a time, so only the one that's loaded
+  # is enabled. `model` must match vLLM's --served-model-name. max_tokens stays small because
+  # the chat and the reply share about 32k tokens.
+  - id: qwen3-14b-abliterated
+    label: Qwen3 14B uncensored (local)
+    provider: vllm
+    model: qwen3-14b-abliterated
+    enabled: true
+    settings: {max_tokens: 8192}
+
+  - id: qwen3-coder-30b
+    label: Qwen3 Coder 30B (local)
+    provider: vllm
+    model: qwen3-coder-30b
+    enabled: false
+    settings: {max_tokens: 8192}
+
+  # Reasoning, for legal work. Not tested on our GPUs yet.
+  - id: gemma-4-26b
+    label: Gemma 4 26B reasoning (local)
+    provider: vllm
+    model: gemma-4-26b
+    enabled: false
+    settings: {max_tokens: 8192}

@@ -1,3 +1,10 @@
-from .client import ForgejoClient, ForgejoError, ForgejoUnreachable, open_clients
+from .client import Forgejo, ForgejoClient, ForgejoError, ForgejoUnreachable
+from .config import ForgejoSettings
 
-__all__ = ["ForgejoClient", "ForgejoError", "ForgejoUnreachable", "open_clients"]
+__all__ = [
+    "Forgejo",
+    "ForgejoClient",
+    "ForgejoError",
+    "ForgejoSettings",
+    "ForgejoUnreachable",
+]

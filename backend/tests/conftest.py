@@ -18,7 +18,7 @@ from bean_ai_backend.core.config import settings
 from bean_ai_backend.core.database import make_sessions, open_engine
 from bean_ai_backend.core.migrate import migrate
 from bean_ai_backend.lib.code_repos import RepoSource
-from bean_ai_backend.lib.forgejo import ForgejoClient
+from bean_ai_backend.lib.forgejo import Forgejo
 from bean_ai_backend.models.user import User
 
 # Tests never send traces, even with OTEL_EXPORTER_OTLP_ENDPOINT in the shell or backend/.env.
@@ -85,9 +85,11 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start every test with no API keys or Forgejo settings (ignoring any local .env) and no cached agents."""
     monkeypatch.setattr(settings, "anthropic_api_key", "")
     monkeypatch.setattr(settings, "open_router_key", "")
-    monkeypatch.setattr(settings, "forgejo_url", "")
-    monkeypatch.setattr(settings, "forgejo_token", "")
-    monkeypatch.setattr(settings, "forgejo_perms_token", "")
+    monkeypatch.setattr(settings, "vllm_url", "")
+    monkeypatch.setenv("FORGEJO_URL", "")
+    monkeypatch.setenv("FORGEJO_TOKEN", "")
+    monkeypatch.setenv("FORGEJO_PERMS_TOKEN", "")
+    monkeypatch.setenv("VLLM_URL", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()
@@ -107,15 +109,13 @@ def make_deps() -> Callable[..., AgentDeps]:
     def make(
         repo: RepoSource | None = None,
         *,
-        forgejo: ForgejoClient | None = None,
-        forgejo_perms: ForgejoClient | None = None,
+        forgejo: Forgejo | None = None,
     ) -> AgentDeps:
         return AgentDeps(
             user=user,
             sessions=sessions,
             repo=repo,
             forgejo=forgejo,
-            forgejo_perms=forgejo_perms,
         )
 
     return make

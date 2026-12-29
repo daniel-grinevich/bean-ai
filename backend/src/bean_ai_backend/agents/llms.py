@@ -4,10 +4,13 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-Provider = Literal["anthropic", "openrouter"]
+# Reached with an API key.
+KeyProvider = Literal["anthropic", "openrouter"]
+# vllm is our own server: it has an address (VLLM_URL) instead of a key.
+Provider = Literal[KeyProvider, "vllm"]
 
 # Which env var holds each provider's API key. models.yaml never holds secrets.
-KEY_ENV_VARS: dict[Provider, str] = {
+KEY_ENV_VARS: dict[KeyProvider, str] = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openrouter": "OPEN_ROUTER_KEY",
 }

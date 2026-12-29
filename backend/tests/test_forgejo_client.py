@@ -8,7 +8,6 @@ from bean_ai_backend.lib.forgejo import (
     ForgejoClient,
     ForgejoError,
     ForgejoUnreachable,
-    open_clients,
 )
 from bean_ai_backend.lib.forgejo.client import FileChange, TooLarge
 
@@ -152,11 +151,3 @@ async def test_branch_names_keep_their_slashes() -> None:
         assert await client.resolve_ref("apps", "coffee", "bean/x") == "b" * 40
         assert await client.resolve_ref("apps", "coffee", "c" * 40) == "c" * 40
         assert await client.resolve_ref("apps", "coffee", "nope") is None
-
-
-async def test_open_clients_leaves_out_a_client_without_its_token() -> None:
-    async with open_clients(URL, "bot", "") as (bot, perms):
-        assert isinstance(bot, ForgejoClient)
-        assert perms is None
-    async with open_clients("", "bot", "perms") as (bot, perms):
-        assert bot is None and perms is None

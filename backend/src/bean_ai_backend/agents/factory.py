@@ -5,8 +5,10 @@ from pydantic_ai import Agent
 from pydantic_ai.agent.spec import get_capability_registry
 from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
+from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 from pydantic_ai.settings import ModelSettings
 
@@ -27,13 +29,33 @@ class MissingApiKey(AgentUnavailable):
     pass
 
 
+def is_available(entry: ModelEntry) -> bool:
+    """Whether bean has the settings it needs to reach this model. Doesn't check that it's up."""
+    if entry.provider == "vllm":
+        return bool(settings.vllm_url)
+    return bool(settings.api_key(entry.provider))
+
+
 def build_model(entry: ModelEntry) -> Model:
+    model_settings = cast(ModelSettings, entry.settings)
+    if entry.provider == "vllm":
+        if not settings.vllm_url:
+            raise AgentUnavailable(
+                f"VLLM_URL is not set, so Bean can't reach {entry.label}."
+            )
+        return OpenAIChatModel(
+            entry.model,
+            # vLLM has no key, but the OpenAI client refuses to start without one.
+            provider=OpenAIProvider(
+                base_url=f"{settings.vllm_url.rstrip('/')}/v1", api_key="not-needed"
+            ),
+            settings=model_settings,
+        )
     key = settings.api_key(entry.provider)
     if not key:
         raise MissingApiKey(
             f"{KEY_ENV_VARS[entry.provider]} is not set, so Bean can't reach {entry.label}."
         )
-    model_settings = cast(ModelSettings, entry.settings)
     if entry.provider == "anthropic":
         return AnthropicModel(
             entry.model,
@@ -55,9 +77,11 @@ def get_agent(agent_id: str, model_id: str) -> Agent[AgentDeps, str]:
     agent_entry = agents.get(agent_id)
     if agent_entry is None:
         raise KeyError(agent_id)
+
     model_entry = model_registry.get(model_id)
     if model_entry is None:
         raise KeyError(model_id)
+
     model = build_model(model_entry)
     agent = Agent.from_spec(
         agent_entry,

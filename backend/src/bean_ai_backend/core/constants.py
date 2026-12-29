@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 
 POOL_SIZE = 5
@@ -17,3 +18,6 @@ ALEMBIC_VERSION_TABLE = "alembic_version"
 # Pods starting at the same time wait for each other on this.
 MIGRATION_LOCK_KEY = 7_317_291_004
 MIGRATION_LOCK_TIMEOUT = "30s"
+
+# The GPU lock frees itself this long after the holder's last message.
+MODEL_LOCK_DURATION = timedelta(minutes=30)

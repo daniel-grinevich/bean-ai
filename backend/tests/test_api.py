@@ -5,13 +5,16 @@ from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 
+from bean_ai_backend.agents.errors import AgentUnavailable
 from bean_ai_backend.agents.factory import MissingApiKey, build_model, get_agent
 from bean_ai_backend.core.config import agents, model_registry, settings
 
 CLAUDE = "claude-sonnet-5"
 DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
+LOCAL = "qwen3-14b-abliterated"
 
 
 def events(body: str) -> list[tuple[str, dict]]:
@@ -46,6 +49,7 @@ def test_models_availability_follows_keys(
         "claude-opus-5-5",
         DEEPSEEK,
         "z-ai/glm-5.3",
+        LOCAL,
     ]
     assert body["models"][0] == {
         "id": CLAUDE,
@@ -56,6 +60,7 @@ def test_models_availability_follows_keys(
     assert not any(m["available"] for m in body["models"])
 
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    monkeypatch.setattr(settings, "vllm_url", "http://vllm.test:8000")
     available = {
         m["id"]: m["available"] for m in client.get("/api/models").json()["models"]
     }
@@ -64,6 +69,7 @@ def test_models_availability_follows_keys(
         "claude-opus-5-5": True,
         DEEPSEEK: False,
         "z-ai/glm-5.3": False,
+        LOCAL: True,
     }
 
 
@@ -77,6 +83,15 @@ def test_build_model_routes_by_provider(monkeypatch: pytest.MonkeyPatch) -> None
     glm = build_model(model_registry.get("z-ai/glm-5.3"))
     assert isinstance(glm, OpenRouterModel)
     assert glm.model_name == "z-ai/glm-5.3"
+    monkeypatch.setattr(settings, "vllm_url", "http://vllm.test:8000/")
+    local = build_model(model_registry.get(LOCAL))
+    assert type(local) is OpenAIChatModel
+    assert local.base_url.rstrip("/") == "http://vllm.test:8000/v1"
+
+
+def test_local_model_without_url_never_falls_back() -> None:
+    with pytest.raises(AgentUnavailable, match="VLLM_URL"):
+        build_model(model_registry.get(LOCAL))
 
 
 @pytest.mark.parametrize(

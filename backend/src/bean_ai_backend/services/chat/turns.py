@@ -3,17 +3,17 @@ from collections.abc import AsyncIterator
 from typing import Any
 from uuid import UUID
 
+from pydantic_ai.exceptions import ModelHTTPError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...agents.deps import AgentDeps
 from ...agents.errors import AgentUnavailable
 from ...agents.factory import get_agent
-from ...core.config import settings
-from ...core.database import Sessions
-from ...lib.forgejo import open_clients
+from ...core.config import model_registry
 from ...models.conversation import Conversation
 from ...models.user import User
 from . import conversations as conversation_service
+from .model_lock import forget_model
 
 logger = logging.getLogger("bean")
 
@@ -33,8 +33,7 @@ async def open_conversation(
 # Runs one turn: start → delta… → done, or error.
 # Holds no database session while the reply streams: it takes one only to save the turn.
 async def run_turn(
-    sessions: Sessions,
-    user: User,
+    deps: AgentDeps,
     conv: Conversation,
     message: str,
     agent_id: str,
@@ -44,24 +43,9 @@ async def run_turn(
     try:
         agent = get_agent(agent_id, model_id)
         reply = ""
-        async with (
-            open_clients(
-                settings.forgejo_url,
-                settings.forgejo_token,
-                settings.forgejo_perms_token,
-            ) as (forgejo, forgejo_perms),
-            agent.run_stream(
-                message,
-                message_history=conv.model_history,
-                deps=AgentDeps(
-                    user=user,
-                    sessions=sessions,
-                    repo=None,
-                    forgejo=forgejo,
-                    forgejo_perms=forgejo_perms,
-                ),
-            ) as result,
-        ):
+        async with agent.run_stream(
+            message, message_history=conv.model_history, deps=deps
+        ) as result:
             async for delta in result.stream_text(delta=True, debounce_by=None):
                 reply += delta
                 yield "delta", {"text": delta}
@@ -69,8 +53,22 @@ async def run_turn(
     except AgentUnavailable as e:
         yield "error", {"message": str(e)}
         return
-    except Exception:
+    except Exception as e:
         logger.exception("chat run failed (conversation %s)", conv.id)
+        entry = model_registry.get(model_id)
+        if (
+            entry is not None
+            and entry.provider == "vllm"
+            and isinstance(e, ModelHTTPError)
+            and e.status_code == 404
+        ):
+            # vLLM restarted with another model, so the gpu_lock row is wrong.
+            await forget_model(deps.sessions, model_id)
+            yield (
+                "error",
+                {"message": f"{entry.label} isn't running right now. Try again."},
+            )
+            return
         yield (
             "error",
             {
@@ -81,9 +79,9 @@ async def run_turn(
     # Only completed turns are saved; if the client stops mid-reply, nothing is recorded.
     # A failed save is an error event, never a `done`: the reply was shown but isn't stored.
     try:
-        async with sessions.begin() as session:
+        async with deps.sessions.begin() as session:
             await conversation_service.record_turn(
-                session, user.id, conv.id, message, reply, history, model_id
+                session, deps.user.id, conv.id, message, reply, history, model_id
             )
     except Exception:
         logger.exception("saving the turn failed (conversation %s)", conv.id)

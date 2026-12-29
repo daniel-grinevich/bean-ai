@@ -24,6 +24,7 @@ from bean_ai_backend.agents.deps import AgentDeps
 from bean_ai_backend.agents.errors import AgentUnavailable
 from bean_ai_backend.agents.tools.apps import AppPlatform
 from bean_ai_backend.agents.tools.engineering import MAX_BYTES
+from bean_ai_backend.lib.forgejo import Forgejo
 from bean_ai_backend.models.user import User
 from bean_ai_backend.services import users as user_service
 from bean_ai_backend.services.apps import pull_requests as pull_request_service
@@ -133,8 +134,7 @@ def deps(fake: FakeForgejo, user: User = DANA) -> AgentDeps:
     return AgentDeps(
         user=user,
         sessions=FakeSessions(),  # type: ignore[arg-type]
-        forgejo=fake.client(BOT_TOKEN),
-        forgejo_perms=fake.client(PERMS_TOKEN),
+        forgejo=Forgejo(bot=fake.client(BOT_TOKEN), perms=fake.client(PERMS_TOKEN)),
     )
 
 

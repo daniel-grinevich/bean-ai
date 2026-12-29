@@ -35,7 +35,14 @@ pytestmark = pytest.mark.anyio
 
 BACKEND = Path(__file__).parents[1]
 HEAD = ScriptDirectory.from_config(alembic_config()).get_current_head()
-TABLES = ["users", "conversations", "messages", "app_requests", "agent_pull_requests"]
+TABLES = [
+    "users",
+    "conversations",
+    "messages",
+    "app_requests",
+    "agent_pull_requests",
+    "gpu_lock",
+]
 ROWS = """
 insert into users (id, zitadel_sub, email, forgejo_username) values
   ('00000000-0000-0000-0000-00000000a11c', 'alice-sub', 'alice@example.com', 'alice');

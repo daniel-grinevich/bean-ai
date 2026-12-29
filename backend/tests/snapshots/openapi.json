@@ -247,7 +247,8 @@
           "provider": {
             "enum": [
               "anthropic",
-              "openrouter"
+              "openrouter",
+              "vllm"
             ],
             "title": "Provider",
             "type": "string"

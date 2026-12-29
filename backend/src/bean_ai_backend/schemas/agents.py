@@ -18,7 +18,7 @@ class ModelInfo(BaseModel):
     id: str
     label: str
     provider: Provider
-    # Whether the provider's API key is set on the server.
+    # Whether the server has the provider's API key (vllm: its URL). Not whether it's up.
     available: bool
 
 
