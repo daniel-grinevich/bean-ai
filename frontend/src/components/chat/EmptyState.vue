@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Activity, Coffee, MapPin, Wrench } from '@lucide/vue'
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item'
 
 const emit = defineEmits<{ pick: [prompt: string] }>()
 
@@ -32,25 +32,17 @@ const examples = [
     </div>
     <ul class="grid gap-3 sm:grid-cols-2" aria-label="Example prompts">
       <li v-for="ex in examples" :key="ex.title">
-        <button
-          type="button"
-          class="group block h-full w-full rounded-xl text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          @click="emit('pick', ex.title)"
-        >
-          <Card class="h-full gap-1 py-4 transition-colors group-hover:bg-muted/60">
-            <CardHeader class="px-4">
-              <CardTitle class="flex items-start gap-2 text-sm font-medium">
-                <component
-                  :is="ex.icon"
-                  class="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                {{ ex.title }}
-              </CardTitle>
-              <CardDescription class="pl-6 text-xs">{{ ex.hint }}</CardDescription>
-            </CardHeader>
-          </Card>
-        </button>
+        <Item as-child variant="outline" class="h-full items-start bg-card hover:bg-muted/60">
+          <button type="button" class="cursor-pointer text-left" @click="emit('pick', ex.title)">
+            <ItemMedia>
+              <component :is="ex.icon" class="text-muted-foreground" aria-hidden="true" />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{{ ex.title }}</ItemTitle>
+              <ItemDescription class="text-xs">{{ ex.hint }}</ItemDescription>
+            </ItemContent>
+          </button>
+        </Item>
       </li>
     </ul>
   </div>

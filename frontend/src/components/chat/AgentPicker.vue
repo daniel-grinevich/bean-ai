@@ -1,53 +1,62 @@
 <script setup lang="ts">
-import { Check, ChevronDown } from '@lucide/vue'
-import { Button } from '@/components/ui/button'
+import AsyncState from '@/components/shared/AsyncState.vue'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { agentName, useAgents, useSelectedAgent } from '@/composables/useAgents'
 import { useUiStore } from '@/stores/ui'
+import PickerError from './PickerError.vue'
 
 const ui = useUiStore()
 const agents = useAgents()
 const selected = useSelectedAgent()
+
+function choose(value: unknown) {
+  if (typeof value === 'string') ui.agent = value
+}
 </script>
 
 <template>
-  <DropdownMenu v-if="agents.data.value">
-    <DropdownMenuTrigger as-child>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        class="-ml-2 h-6 gap-1 px-2 text-xs font-normal text-muted-foreground"
-        aria-label="Choose agent"
-      >
-        {{ selected ? agentName(selected) : 'Agent' }}
-        <ChevronDown class="size-3" />
-      </Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="start" class="min-w-64">
-      <DropdownMenuLabel>Agent</DropdownMenuLabel>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        v-for="a in agents.data.value.agents"
-        :key="a.id"
-        class="items-start"
-        @select="ui.agent = a.id"
-      >
-        <Check class="mt-0.5 size-4" :class="a.id === selected ? 'opacity-100' : 'opacity-0'" />
-        <span class="flex flex-1 flex-col">
-          <span>{{ agentName(a.id) }}</span>
-          <span v-if="a.description" class="text-xs text-muted-foreground">{{
-            a.description
-          }}</span>
-        </span>
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
+  <AsyncState
+    :data="agents.data.value"
+    :loading="agents.isLoading.value"
+    :error="agents.error.value"
+    @retry="agents.refetch()"
+  >
+    <template #loading><Skeleton class="h-4 w-24" aria-label="Loading agents" /></template>
+    <template #error="{ error, retry }">
+      <PickerError label="Agents" :error="error" @retry="retry" />
+    </template>
+    <template #default="{ data }">
+      <Select :model-value="selected ?? undefined" @update:model-value="choose">
+        <SelectTrigger
+          size="sm"
+          class="-ml-2 h-6 border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none dark:bg-transparent"
+          aria-label="Choose agent"
+        >
+          <!-- The trigger shows the name only; the items also carry a description. -->
+          <SelectValue placeholder="Agent">{{
+            selected ? agentName(selected) : 'Agent'
+          }}</SelectValue>
+        </SelectTrigger>
+        <SelectContent position="popper" align="start" class="min-w-64">
+          <SelectLabel>Agent</SelectLabel>
+          <SelectItem v-for="a in data.agents" :key="a.id" :value="a.id" class="items-start">
+            <span class="flex flex-col">
+              <span>{{ agentName(a.id) }}</span>
+              <span v-if="a.description" class="text-xs text-muted-foreground">
+                {{ a.description }}
+              </span>
+            </span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </template>
+  </AsyncState>
 </template>

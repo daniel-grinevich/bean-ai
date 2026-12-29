@@ -1,4 +1,4 @@
-# Models Bean can use. Loaded and validated at startup (see src/bean_ai_backend/agent/registry.py).
+# Models Bean can use. Loaded and validated at startup (see src/bean_ai_backend/agents/llms.py).
 # No secrets here: each provider's API key comes from its env var (anthropic -> ANTHROPIC_API_KEY,
 # openrouter -> OPEN_ROUTER_KEY). Point MODELS_FILE at another copy (e.g. a mounted ConfigMap) to change
 # the list without rebuilding the image; AGENT_MODEL, if set, overrides `default`.
@@ -6,7 +6,7 @@
 # Per model:
 #   id        what the API and the UI use to pick the model
 #   label     shown in the model picker
-#   provider  anthropic | openrouter
+#   provider  anthropic | openrouter | vllm
 #   model     the provider's model name
 #   enabled   false hides it everywhere (default true)
 #   settings  passed to Pydantic AI as model settings (max_tokens, temperature, ...)
@@ -18,25 +18,50 @@ models:
     provider: anthropic
     model: claude-sonnet-5
     enabled: true
-    settings: {max_tokens: 8192}
+    settings: {max_tokens: 64000}
 
   - id: claude-opus-5-5
     label: Claude Opus 5.5
     provider: anthropic
     model: claude-opus-5-5
     enabled: true
-    settings: {max_tokens: 8192}
+    settings: {max_tokens: 64000}
 
   - id: deepseek/deepseek-v4.1-flash-1017
     label: DeepSeek
     provider: openrouter
     model: deepseek/deepseek-v4.1-flash-1017
     enabled: true
-    settings: {max_tokens: 8192}
+    settings: {max_tokens: 64000}
 
   - id: z-ai/glm-5.3
     label: GLM 5.3
     provider: openrouter
     model: z-ai/glm-5.3
     enabled: true
+    settings: {max_tokens: 64000}
+
+  # Local models on servero7's GPUs. vLLM loads one at a time, so only the one that's loaded
+  # is enabled. `model` must match vLLM's --served-model-name. max_tokens stays small because
+  # the chat and the reply share about 32k tokens.
+  - id: qwen3-14b-abliterated
+    label: Qwen3 14B uncensored (local)
+    provider: vllm
+    model: qwen3-14b-abliterated
+    enabled: true
+    settings: {max_tokens: 8192}
+
+  - id: qwen3-coder-30b
+    label: Qwen3 Coder 30B (local)
+    provider: vllm
+    model: qwen3-coder-30b
+    enabled: false
+    settings: {max_tokens: 8192}
+
+  # Reasoning, for legal work. Not tested on our GPUs yet.
+  - id: gemma-4-26b
+    label: Gemma 4 26B reasoning (local)
+    provider: vllm
+    model: gemma-4-26b
+    enabled: false
     settings: {max_tokens: 8192}

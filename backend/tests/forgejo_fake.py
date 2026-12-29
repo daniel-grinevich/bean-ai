@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from bean_ai_backend.forgejo import ForgejoClient
+from bean_ai_backend.lib.forgejo import ForgejoClient
 
 URL = "https://forgejo.test"
 BOT_TOKEN = "bot-token"

@@ -1,7 +1,7 @@
 import pytest
 from forgejo_fake import PERMS_TOKEN, FakeForgejo
 
-from bean_ai_backend.forgejo.permissions import (
+from bean_ai_backend.lib.forgejo.permissions import (
     AccessDenied,
     UnknownForgejoUser,
     UserAccess,

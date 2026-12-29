@@ -1,19 +1,19 @@
-import { apiFetch, toNetworkError } from '@/lib/apiClient'
+import { apiFetch, parseResponse, toNetworkError } from '@/lib/apiClient'
 import { ApiError } from '@/lib/apiError'
-import type { StreamEvent } from '@/types/chat'
+import { type ChatRequest, STREAM_EVENTS, type StreamEvent, streamEvent } from '@/schemas/chat'
 
-// POST a message and yield the server-sent events from the response body.
+const PATH = '/api/chat'
+
+// POST a message and yield the server-sent events from the response body, each parsed with the
+// streamEvent schema. Events this client doesn't know are skipped, so the backend can add new ones.
 export async function* streamChat(
-  message: string,
-  conversationId: string | null,
-  model: string | null,
-  agent: string | null,
+  request: ChatRequest,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const res = await apiFetch('/api/chat', {
+  const res = await apiFetch(PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify({ message, conversation_id: conversationId, model, agent }),
+    body: JSON.stringify(request),
     signal,
   })
   if (!res.body) throw new ApiError('The server sent an empty response', res.status)
@@ -34,13 +34,19 @@ export async function* streamChat(
     while ((sep = buffer.indexOf('\n\n')) !== -1) {
       const chunk = buffer.slice(0, sep)
       buffer = buffer.slice(sep + 2)
-      const parsed = parseEvent(chunk)
-      if (parsed) yield parsed
+      const frame = parseFrame(chunk, res.status)
+      if (!frame) continue
+      if (!STREAM_EVENTS.includes(frame.event)) {
+        console.warn(`Ignoring unknown chat event '${frame.event}'`)
+        continue
+      }
+      yield parseResponse(streamEvent, frame, PATH, res.status)
     }
   }
 }
 
-function parseEvent(chunk: string): StreamEvent | null {
+// One SSE frame: its event name and its JSON data (null for a comment or keep-alive).
+function parseFrame(chunk: string, status: number): { event: string; data: unknown } | null {
   let event = 'message'
   const data: string[] = []
   for (const line of chunk.split('\n')) {
@@ -49,5 +55,11 @@ function parseEvent(chunk: string): StreamEvent | null {
     else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
   }
   if (!data.length) return null
-  return { event, data: JSON.parse(data.join('\n')) } as StreamEvent
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(data.join('\n'))
+  } catch (err) {
+    throw new ApiError(`The server sent a malformed '${event}' event`, status, { cause: err })
+  }
+  return { event, data: parsed }
 }

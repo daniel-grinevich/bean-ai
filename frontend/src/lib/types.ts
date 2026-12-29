@@ -1,4 +1,4 @@
-import type { Role } from '@/types/conversation'
+import type { Role } from '@/schemas/conversation'
 
 export type MessageStatus = 'done' | 'streaming' | 'stopped' | 'error'
 
@@ -11,8 +11,9 @@ export interface UiMessage {
   error?: string
 }
 
+// A conversation as the UI sees it. id is null for the new-chat draft (see lib/queryKeys.ts).
 export interface UiConversation {
-  id: string
+  id: string | null
   title: string
   updated_at: string
   messages: UiMessage[]

@@ -1,23 +1,22 @@
-from dataclasses import asdict
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response
 
-from ..db.pool import PoolDep
-from ..identity import CurrentUserDep
+from ..core.auth import CurrentUserDep
+from ..core.database import SessionsDep
 from ..schemas.conversations import ChatMessage, ConversationDetail, ConversationSummary
-from ..services import store
-from ..services.store import ConversationNotFound
+from ..services.chat import conversations as service
+from ..services.chat.conversations import ConversationNotFound
 
 router = APIRouter()
 
 
 @router.get("/conversations")
 async def list_conversations(
-    user: CurrentUserDep, pool: PoolDep
+    user: CurrentUserDep, sessions: SessionsDep
 ) -> list[ConversationSummary]:
-    async with pool.connection() as conn:
-        items = await store.list_for_user(conn, user.id)
+    async with sessions.begin() as session:
+        items = await service.list_for_user(session, user.id)
     return [
         ConversationSummary(
             id=c.id,
@@ -31,16 +30,18 @@ async def list_conversations(
 
 @router.get("/conversations/{conversation_id}")
 async def get_conversation(
-    conversation_id: UUID, user: CurrentUserDep, pool: PoolDep
+    conversation_id: UUID, user: CurrentUserDep, sessions: SessionsDep
 ) -> ConversationDetail:
-    async with pool.connection() as conn:
+    async with sessions.begin() as session:
         try:
-            c = await store.require(conn, user.id, conversation_id)
+            c = await service.require(session, user.id, conversation_id)
         except ConversationNotFound:
             raise HTTPException(
                 status_code=404, detail="Conversation not found"
             ) from None
-    messages = [ChatMessage(**asdict(m)) for m in c.messages]
+    messages = [
+        ChatMessage(role=m.role, content=m.content, model=m.model) for m in c.messages
+    ]
     return ConversationDetail(
         id=c.id, title=c.title, updated_at=c.updated_at, messages=messages
     )
@@ -48,10 +49,10 @@ async def get_conversation(
 
 @router.delete("/conversations/{conversation_id}", status_code=204)
 async def delete_conversation(
-    conversation_id: UUID, user: CurrentUserDep, pool: PoolDep
+    conversation_id: UUID, user: CurrentUserDep, sessions: SessionsDep
 ) -> Response:
-    async with pool.connection() as conn:
-        deleted = await store.delete(conn, user.id, conversation_id)
+    async with sessions.begin() as session:
+        deleted = await service.delete(session, user.id, conversation_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return Response(status_code=204)

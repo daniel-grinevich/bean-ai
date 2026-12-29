@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from bean_ai_backend.agent.registry import ModelsFileError, load_registry
+from bean_ai_backend.agents.llms import ModelsFileError, load_registry
 
 GOOD = """\
 default: claude-sonnet-5
@@ -38,6 +38,7 @@ def test_bundled_file_is_valid() -> None:
         "claude-opus-5-5",
         "deepseek/deepseek-v4.1-flash-1017",
         "z-ai/glm-5.3",
+        "qwen3-14b-abliterated",
     ]
 
 

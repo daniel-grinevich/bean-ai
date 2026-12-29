@@ -5,18 +5,18 @@ import pytest
 from pydantic_ai.agent.spec import get_capability_registry
 from pydantic_ai.models.test import TestModel
 
-from bean_ai_backend.agent import agent_registry
-from bean_ai_backend.agent.agent_registry import (
+from bean_ai_backend.agents import registry as agent_registry
+from bean_ai_backend.agents.deps import AgentDeps
+from bean_ai_backend.agents.errors import AgentUnavailable
+from bean_ai_backend.agents.factory import get_agent
+from bean_ai_backend.agents.registry import (
     AgentsFileError,
     load_agents,
     load_instructions,
 )
-from bean_ai_backend.agent.deps import AgentDeps
-from bean_ai_backend.agent.errors import AgentUnavailable
-from bean_ai_backend.agent.factory import get_agent
-from bean_ai_backend.agent.tools import CAPABILITY_TYPES
-from bean_ai_backend.config import settings
-from bean_ai_backend.forgejo import ForgejoClient
+from bean_ai_backend.agents.tools import CAPABILITY_TYPES
+from bean_ai_backend.core.config import settings
+from bean_ai_backend.lib.forgejo import Forgejo, ForgejoClient
 
 CLAUDE = "claude-sonnet-5"
 
@@ -106,7 +106,7 @@ def test_senior_dev_daniel_refuses_to_run_without_forgejo(
     monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
-    monkeypatch.setattr(settings, "forgejo_url", "https://forgejo.test")
+    monkeypatch.setenv("FORGEJO_URL", "https://forgejo.test")
     agent = get_agent("senior-dev-daniel", CLAUDE)
     with (
         agent.override(model=TestModel()),
@@ -124,10 +124,11 @@ def test_senior_dev_daniel_gets_the_app_tools(
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
     agent = get_agent("senior-dev-daniel", CLAUDE)
-    forgejo = ForgejoClient("https://forgejo.test", "token")
+    client = ForgejoClient("https://forgejo.test", "token")
+    forgejo = Forgejo(bot=client, perms=client)
 
     with agent.override(model=model):
-        agent.run_sync("hi", deps=make_deps(forgejo=forgejo, forgejo_perms=forgejo))
+        agent.run_sync("hi", deps=make_deps(forgejo=forgejo))
 
     assert [t.name for t in model.last_model_request_parameters.function_tools] == [
         "list_apps",

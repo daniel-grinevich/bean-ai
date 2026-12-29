@@ -15,30 +15,19 @@ frontend/  Vue 3 + Vite + TypeScript chat UI (npm)
 
 ## Run it
 
-**Backend** (port 8000):
-
 ```sh
-docker run -d --name bean-postgres -p 5432:5432 \
-  -e POSTGRES_USER=bean -e POSTGRES_PASSWORD=bean -e POSTGRES_DB=bean postgres:17-alpine
-cd backend
-cp .env.example .env          # DATABASE_URL, and ANTHROPIC_API_KEY and/or OPEN_ROUTER_KEY
-uv run uvicorn bean_ai_backend.main:app --reload --app-dir src
+cp backend/.env.example backend/.env   # once: then set ANTHROPIC_API_KEY and/or OPEN_ROUTER_KEY
+docker compose up
 ```
 
-The backend applies its migrations (`db/migrations/*.sql`) at start and won't start without the database.
-
-**Frontend** (port 5173, proxies `/api` to the backend):
-
-```sh
-cd frontend
-cp .env.example .env.local    # VITE_DEV_USER_SUB / VITE_DEV_USER_EMAIL: who you are logged in as
-npm install
-npm run dev
-```
+Open http://localhost:5173. This runs Postgres, the backend (:8000) and the frontend (:5173); edits to either reload.
+**Ctrl-C stops all of it.** The database is kept in a Docker volume; `docker compose down -v` erases it (and the
+installed packages). The backend migrates its database with Alembic at start and won't start without it (see
+[Database migrations](#database-migrations)).
 
 **Login.** In staging and production oauth2-proxy logs you in and sends `X-Forwarded-User` (Zitadel `sub`) and
 `X-Forwarded-Email`; the backend answers 401 to every route but `/api/health` without them. Locally the Vite dev
-proxy sends them from `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL`. With curl, pass them yourself:
+proxy sends them from `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` (set in `compose.yaml`). With curl, pass them yourself:
 `curl -H 'X-Forwarded-User: local-dev' -H 'X-Forwarded-Email: dev@localhost' localhost:8000/api/me`.
 
 Use other ports with env vars, e.g. backend on 8010 and UI on 5197:
@@ -75,8 +64,8 @@ docker run -d --network bean -p 8080:80 ghcr.io/daniel-grinevich/bean-ai-fronten
 - Frontend env: `BACKEND_URL` (default `http://bean-backend:8000`, **no trailing slash**), rendered into the nginx
   config at start. nginx resolves that host when it starts, so the backend Service/DNS name must exist.
   Proxy buffering is off for `/api` so streamed replies arrive live. `/healthz` is a cheap liveness check.
-- Users and conversations are in Postgres (`DATABASE_URL`). Migrations run at start under an advisory lock, so
-  several replicas can start at once.
+- Users and conversations are in Postgres (`DATABASE_URL`). Migrations (Alembic, `/app/alembic`) run at start under
+  an advisory lock, so several replicas can start at once.
 
 ## Configuration
 
@@ -151,14 +140,14 @@ Phoenix 21 turns authentication on by default; a deployed Phoenix needs an API k
 
 ### Prompts in Phoenix
 
-Git is the source of truth for each agent's instructions (`agent/instructions/<id>.md`), and the app only ever
+Git is the source of truth for each agent's instructions (`agents/instructions/<id>.md`), and the app only ever
 reads those files. `prompt_sync` copies them to Phoenix, so they can be viewed, compared and tried in its
 playground: each agent becomes the Phoenix prompt `<id>`, and the version tagged `<ENVIRONMENT>` is the one that
 environment runs. A sync adds a version and moves the tag only when the file's text or the default model changed.
 
 ```sh
 cd backend
-PHOENIX_URL=http://localhost:6006 uv run python -m bean_ai_backend.prompt_sync
+PHOENIX_URL=http://localhost:6006 uv run python -m bean_ai_backend.agents.prompt_sync
 ```
 
 | Variable          | Example                 | Notes                                                    |
@@ -169,6 +158,31 @@ PHOENIX_URL=http://localhost:6006 uv run python -m bean_ai_backend.prompt_sync
 
 The sync fails closed: if any agent can't be synced it logs which and why, and exits 1. A version improved in the
 playground goes back into the `.md` file by hand, through review like any other change.
+
+## Database migrations
+
+The schema is defined twice and the tests keep the two equal: the ORM models (`backend/src/bean_ai_backend/models/`)
+and the Alembic revisions (`backend/alembic/versions/`). At start the server runs `core/migrate.py`: one transaction,
+under an advisory lock, up to `head`. Any failure rolls the whole thing back and stops the server.
+
+To add a migration, with `docker compose up` running:
+
+1. Add or change the model, e.g. `models/gpu_lock.py`, and import it in `models/__init__.py`. Alembic only sees
+   models imported there.
+2. Generate the revision, giving it the next number:
+   `docker compose exec backend uv run --frozen alembic revision --autogenerate --rev-id 0002 -m "gpu locks"` writes
+   `alembic/versions/0002_gpu_locks.py`.
+3. Read it before running it. Autogenerate writes new tables in full, but it doesn't notice a CHECK constraint or a
+   partial index's `WHERE` being added or changed on an existing table; write those by hand. Name every constraint
+   and index explicitly (`name="gpu_locks_..."`), as the models do.
+4. Restart the backend to apply it (`docker compose restart backend`), then
+   `docker compose exec backend uv run --frozen alembic check` must print "No new upgrade operations detected."
+5. `uv run pytest`, from `backend/`. `tests/test_migrations.py` builds the schema from the revisions and from the models and compares
+   every column, constraint (CHECKs included) and index.
+
+Never edit a revision that has run somewhere; add another. Downgrades aren't used, and the baseline's raises.
+
+To migrate without starting the server: `uv run python -m bean_ai_backend.core.migrate`.
 
 ## API
 
@@ -184,63 +198,71 @@ playground goes back into the `.md` file by hand, through review like any other 
 
 `POST /api/chat` streams server-sent events: `start` `{"conversation_id", "model"}`, then `delta` `{"text"}` for each
 chunk, then `done` `{}`. Failures arrive as `error` `{"message"}`. Leave out `conversation_id` to start a new
-conversation. History is kept **in memory** (lost on restart). Only completed turns are saved, so a reply
+conversation. History is kept in Postgres. Only completed turns are saved, so a reply
 stopped mid-stream isn't remembered.
 
 ## Where things live
 
-**Backend** (`backend/src/bean_ai_backend/`), laid out like FastAPI's
-["Bigger Applications"](https://fastapi.tiangolo.com/tutorial/bigger-applications/):
+**Backend** (`backend/src/bean_ai_backend/`), one folder per layer. Services are grouped by feature: what bean
+*does* goes in `services/<feature>/`, what bean *talks to* goes in `lib/<system>/`.
 
 ```
 main.py             creates the app, CORS, includes the routers, sets up tracing; nothing else
-observability.py    setup_tracing(): OTLP traces of agent runs (OpenInference, for Phoenix) and HTTP requests
-prompt_sync.py      copies agent/instructions/*.md to Phoenix prompts, tagged by ENVIRONMENT (run on deploy)
-config.py           settings from env vars / backend/.env, and the loaded model and agent registries
-identity.py         the logged-in user from oauth2-proxy's headers: current_user / CurrentUserDep (401 without)
-db/                 Postgres
-  pool.py           the connection pool (opened in main's lifespan) and PoolDep
-  migrate.py        applies migrations/*.sql in order at start, each once, under an advisory lock
-  migrations/       the schema, one numbered .sql file per change (never edit an applied one)
-routers/            thin HTTP: validate, call a service, return a schema
+core/               what every layer shares
+  config.py         settings from env vars / backend/.env, and the loaded model and agent registries
+  auth.py           the logged-in user from oauth2-proxy's headers: current_user / CurrentUserDep (401 without)
+  connections.py    clients for outside systems (lib/), opened once at start; add new ones here
+  constants.py      pool sizes, the migration lock, the naming convention
+  database.py       Base (the ORM's), the engine (opened in main's lifespan), SessionsDep
+  migrate.py        at start: `alembic upgrade head`, in one transaction under a lock
+  observability.py  setup_tracing(): OTLP traces of agent runs (OpenInference, for Phoenix) and HTTP requests
+routers/            HTTP only: read the request, call a service, return a schema
   health.py         GET /api/health (the only route that needs no login)
-  me.py             GET /api/me: who bean thinks is logged in
-  models.py         GET /api/models
-  agents.py         GET /api/agents
+  users.py          GET /api/me: who bean thinks is logged in
+  agents.py         GET /api/agents, GET /api/models
   conversations.py  GET/DELETE /api/conversations...
   chat.py           POST /api/chat; formats the service's events as SSE
-schemas/            Pydantic request/response models (the API's shapes)
-  chat.py           ChatRequest
-  conversations.py  ChatMessage, ConversationSummary, ConversationDetail
-  users.py          Me
-  models.py         ModelInfo, ModelList
-services/           logic with no FastAPI in it; raises domain errors (ConversationNotFound)
-  chat.py           runs a turn: picks the agent, streams deltas, records the completed turn
-  store.py          conversations in Postgres, per user (Pydantic AI history + display messages)
-  users.py          User (ctx.deps.user in tools), upsert from the login headers, the Forgejo username
-  app_requests.py   who asked for which app (the catalog PR), recorded by tools
-  pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
-agent/              models, agents and their capabilities
-  registry.py       loads and validates models.yaml; maps each provider to its key env var
+schemas/            request and response shapes, one file per router
+models/             database tables (SQLAlchemy), one file per table; __init__.py imports them all (Alembic reads it)
+services/           bean's own logic and rules
+  users.py          upsert from the login headers, the Forgejo username
+  chat/             chatting with an agent
+    turns.py        runs a turn: picks the agent, streams deltas, records the completed turn
+    conversations.py  conversations in Postgres, per user (Pydantic AI history + display messages)
+  apps/             everything behind Senior Dev Daniel's app tools
+    catalog.py      the app platform's catalog contract: name rules, templates, entry JSON
+    requests.py     who asked for which app (the catalog PR), recorded by tools
+    pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
+lib/                connections to outside systems; knows nothing about bean's rules
+  vllm/             the client that controls the vLLM server
+  forgejo/          Forgejo API client and the live permission checks
+  code_repos/       repositories agents read, behind one RepoSource protocol
+    base.py         RepoSource, RepoError, repo_path() (the path rules every source applies)
+    local.py        LocalRepoSource: a checkout on this machine
+    forgejo.py      ForgejoRepoSource: a repo pinned to a commit, read through Forgejo
+agents/             models, agents and their capabilities
+  llms.py           loads and validates models.yaml; maps each provider to its key env var
   agents.yaml       the agent list (one Pydantic AI AgentSpec per agent)
-  agent_registry.py loads and validates agents.yaml
+  registry.py       loads and validates agents.yaml
   instructions/     system instructions, one <agent id>.md per agent
   factory.py        build_model() (provider -> AnthropicModel or OpenRouterModel), one cached agent per (agent, model)
-  deps.py           AgentDeps: what each run brings (user, db pool, repository), passed as `deps=` per chat turn
+  deps.py           AgentDeps: what each run brings (user, sessions, repository), passed as `deps=` per chat turn
   errors.py         AgentUnavailable: an agent can't run (missing key, no repository); shown to the user
+  prompt_sync.py    copies agents/instructions/*.md to Phoenix prompts, tagged by ENVIRONMENT (run on deploy)
   tools/            our capabilities; CAPABILITY_TYPES in __init__.py lists the ones agents.yaml can name
     engineering.py  RepoFiles: the read_repo_file tool over the run's repository (deps.repo)
-repos/              repositories agents read, behind one RepoSource protocol
-  base.py           RepoSource, RepoError, repo_path() (the path rules every source applies)
-  local.py          LocalRepoSource: a checkout on this machine (a Forgejo source comes later)
+    apps.py         AppPlatform: Senior Dev Daniel's app tools
 ```
 
-Routers return schemas, never the store's internal dataclasses. Agents are defined in `backend/src/bean_ai_backend/agent/agents.yaml`
+`lib/` never imports from the other folders, and only `main.py` imports `routers/`.
+
+Routers return schemas, never a service's internal dataclasses. Agents are defined in `backend/src/bean_ai_backend/agents/agents.yaml`
 (a description plus a list of capabilities); each agent's instructions live in
-`agent/instructions/<id>.md`. To add tools, write them in a `FunctionToolset`, wrap it in an
+`agents/instructions/<id>.md`. To add tools, write them in a `FunctionToolset`, wrap it in an
 `AbstractCapability` subclass (see `RepoFiles`), add the class to `CAPABILITY_TYPES`, and name it under an agent's
 `capabilities`. The OpenAPI schema is pinned by
 `tests/snapshots/openapi.json` (`tests/test_openapi.py`); regenerate it when the API changes on purpose.
+Outside the package, `backend/alembic/` holds the migrations and `backend/alembic.ini` points at it.
 
 **Frontend** (`frontend/src/`)
 

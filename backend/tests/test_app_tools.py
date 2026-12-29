@@ -9,7 +9,6 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from forgejo_fake import BOT_TOKEN, PERMS_TOKEN, FakeForgejo, tarball
-from psycopg import errors as pg_errors
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -21,12 +20,15 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from bean_ai_backend.agent.deps import AgentDeps
-from bean_ai_backend.agent.errors import AgentUnavailable
-from bean_ai_backend.agent.tools.apps import AppPlatform
-from bean_ai_backend.agent.tools.engineering import MAX_BYTES
-from bean_ai_backend.services import app_requests, pull_requests, users
-from bean_ai_backend.services.users import User
+from bean_ai_backend.agents.deps import AgentDeps
+from bean_ai_backend.agents.errors import AgentUnavailable
+from bean_ai_backend.agents.tools.apps import AppPlatform
+from bean_ai_backend.agents.tools.engineering import MAX_BYTES
+from bean_ai_backend.lib.forgejo import Forgejo
+from bean_ai_backend.models.user import User
+from bean_ai_backend.services import users as user_service
+from bean_ai_backend.services.apps import pull_requests as pull_request_service
+from bean_ai_backend.services.apps import requests as app_service
 
 pytestmark = pytest.mark.anyio
 
@@ -74,7 +76,7 @@ def fake() -> FakeForgejo:
 
 
 class FakeDb:
-    """Stands in for services.* (bean-users' functions): records calls in the shared log."""
+    """Stands in for the services modules (bean-users' functions): records calls in the shared log."""
 
     def __init__(self, log: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
         self.log = log
@@ -82,8 +84,10 @@ class FakeDb:
         # name -> the exception that function raises.
         self.failing: dict[str, Exception] = {}
         self.row_id = UUID("0123abcd-0000-4000-8000-000000000000")
-        for module in (app_requests, pull_requests):
-            prefix = module.__name__.rsplit(".", 1)[1]
+        for prefix, module in (
+            ("app_requests", app_service),
+            ("pull_requests", pull_request_service),
+        ):
             # The real ones return the inserted row; the tools only use its id.
             monkeypatch.setattr(
                 module,
@@ -95,12 +99,14 @@ class FakeDb:
                 module, "mark_failed", self._fn(f"{prefix}.mark_failed")
             )
         monkeypatch.setattr(
-            users, "set_forgejo_username", self._fn("users.set_forgejo_username")
+            user_service,
+            "set_forgejo_username",
+            self._fn("users.set_forgejo_username"),
         )
 
     def _fn(self, name: str, result: Any = None):
-        async def fn(conn: object, *args: Any, **kwargs: Any) -> Any:
-            assert conn == "conn"
+        async def fn(session: object, *args: Any, **kwargs: Any) -> Any:
+            assert session == "session"
             self.log.append(f"db:{name}")
             self.calls.append((name, args, kwargs))
             if name in self.failing:
@@ -113,10 +119,10 @@ class FakeDb:
         return [(args, kwargs) for n, args, kwargs in self.calls if n == name]
 
 
-class FakePool:
+class FakeSessions:
     @asynccontextmanager
-    async def connection(self) -> AsyncIterator[str]:
-        yield "conn"
+    async def begin(self) -> AsyncIterator[str]:
+        yield "session"
 
 
 @pytest.fixture
@@ -127,9 +133,8 @@ def db(fake: FakeForgejo, monkeypatch: pytest.MonkeyPatch) -> FakeDb:
 def deps(fake: FakeForgejo, user: User = DANA) -> AgentDeps:
     return AgentDeps(
         user=user,
-        db=FakePool(),  # type: ignore[arg-type]
-        forgejo=fake.client(BOT_TOKEN),
-        forgejo_perms=fake.client(PERMS_TOKEN),
+        sessions=FakeSessions(),  # type: ignore[arg-type]
+        forgejo=Forgejo(bot=fake.client(BOT_TOKEN), perms=fake.client(PERMS_TOKEN)),
     )
 
 
@@ -175,7 +180,7 @@ async def test_refuses_to_run_without_forgejo_clients() -> None:
     with pytest.raises(
         AgentUnavailable, match="FORGEJO_URL, FORGEJO_TOKEN, FORGEJO_PERMS_TOKEN"
     ):
-        await agent.run("hi", deps=AgentDeps(user=DANA, db=FakePool()))  # type: ignore[arg-type]
+        await agent.run("hi", deps=AgentDeps(user=DANA, sessions=FakeSessions()))  # type: ignore[arg-type]
     assert (
         model.last_model_request_parameters is None
     )  # refused before any model request
@@ -253,7 +258,7 @@ async def test_refuses_when_another_bean_user_has_the_forgejo_user(
     fake.on(
         "GET", "/orgs/apps/members", [{"login": "dana", "email": "dana@example.com"}]
     )
-    db.failing["users.set_forgejo_username"] = pg_errors.UniqueViolation()
+    db.failing["users.set_forgejo_username"] = user_service.ForgejoUsernameTaken("dana")
     user = User(
         id=uuid4(), zitadel_sub="s", email="dana@example.com", forgejo_username=None
     )
@@ -553,7 +558,7 @@ async def test_request_app_retries_when_bean_already_has_a_request_for_the_name(
     fake: FakeForgejo, db: FakeDb
 ) -> None:
     catalog_pr(fake)
-    db.failing["app_requests.record_opening"] = app_requests.AppNameTaken("menu")
+    db.failing["app_requests.record_opening"] = app_service.AppNameTaken("menu")
 
     content = retried(
         await call(

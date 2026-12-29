@@ -7,17 +7,19 @@ from uuid import UUID
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from psycopg_pool import AsyncConnectionPool
 from pydantic_ai import models
 from pytest_postgresql import factories
+from sqlalchemy import URL
+from sqlalchemy.ext.asyncio import create_async_engine
 
-from bean_ai_backend.agent.deps import AgentDeps
-from bean_ai_backend.agent.factory import get_agent
-from bean_ai_backend.config import settings
-from bean_ai_backend.db.migrate import migrate
-from bean_ai_backend.forgejo import ForgejoClient
-from bean_ai_backend.repos import RepoSource
-from bean_ai_backend.services.users import User
+from bean_ai_backend.agents.deps import AgentDeps
+from bean_ai_backend.agents.factory import get_agent
+from bean_ai_backend.core.config import settings
+from bean_ai_backend.core.database import make_sessions, open_engine
+from bean_ai_backend.core.migrate import migrate
+from bean_ai_backend.lib.code_repos import RepoSource
+from bean_ai_backend.lib.forgejo import Forgejo
+from bean_ai_backend.models.user import User
 
 # Tests never send traces, even with OTEL_EXPORTER_OTLP_ENDPOINT in the shell or backend/.env.
 # This runs before any test module imports bean_ai_backend.main, which is where tracing is set up.
@@ -50,13 +52,24 @@ def _apply_migrations(
     host: str, port: int, user: str, dbname: str, password: str | None, **_: object
 ) -> None:
     """Migrate the template database once; each test gets a fresh copy of it."""
-    asyncio.run(migrate(_url(host, port, user, dbname, password)))
+    asyncio.run(_migrate(_url(host, port, user, dbname, password)))
+
+
+async def _migrate(url: str) -> None:
+    async with open_engine(url) as engine:
+        await migrate(engine)
 
 
 def _url(host: str, port: int, user: str, dbname: str, password: str | None) -> str:
-    return psycopg.conninfo.make_conninfo(
-        host=host, port=port, user=user, dbname=dbname, password=password or None
-    )
+    """A postgresql:// URL, which both SQLAlchemy and psycopg accept."""
+    return URL.create(
+        "postgresql",
+        username=user,
+        password=password or None,
+        host=host,
+        port=port,
+        database=dbname,
+    ).render_as_string(hide_password=False)
 
 
 # A throwaway Postgres for the whole session, and per test a fresh database cloned from the
@@ -72,9 +85,11 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start every test with no API keys or Forgejo settings (ignoring any local .env) and no cached agents."""
     monkeypatch.setattr(settings, "anthropic_api_key", "")
     monkeypatch.setattr(settings, "open_router_key", "")
-    monkeypatch.setattr(settings, "forgejo_url", "")
-    monkeypatch.setattr(settings, "forgejo_token", "")
-    monkeypatch.setattr(settings, "forgejo_perms_token", "")
+    monkeypatch.setattr(settings, "vllm_url", "")
+    monkeypatch.setenv("FORGEJO_URL", "")
+    monkeypatch.setenv("FORGEJO_TOKEN", "")
+    monkeypatch.setenv("FORGEJO_PERMS_TOKEN", "")
+    monkeypatch.setenv("VLLM_URL", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()
@@ -82,27 +97,25 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def make_deps() -> Callable[..., AgentDeps]:
-    """AgentDeps for agent-only tests: a fixed user and a pool that is never opened (no database)."""
+    """AgentDeps for agent-only tests: a fixed user and sessions that never connect (no database)."""
     user = User(
         id=UUID("00000000-0000-0000-0000-00000000a11c"),
         zitadel_sub="alice-sub",
         email="alice@example.com",
         forgejo_username=None,
     )
-    pool = AsyncConnectionPool("", open=False)
+    sessions = make_sessions(create_async_engine("postgresql+psycopg://"))
 
     def make(
         repo: RepoSource | None = None,
         *,
-        forgejo: ForgejoClient | None = None,
-        forgejo_perms: ForgejoClient | None = None,
+        forgejo: Forgejo | None = None,
     ) -> AgentDeps:
         return AgentDeps(
             user=user,
-            db=pool,
+            sessions=sessions,
             repo=repo,
             forgejo=forgejo,
-            forgejo_perms=forgejo_perms,
         )
 
     return make
@@ -121,7 +134,7 @@ def database_url(
 
 @pytest.fixture
 def client(database_url: str) -> Iterator[TestClient]:
-    """The app with its lifespan run (migrations, pool), logged in as Alice."""
+    """The app with its lifespan run (migrations, engine), logged in as Alice."""
     from bean_ai_backend.main import app
 
     with TestClient(app, headers=ALICE) as c:

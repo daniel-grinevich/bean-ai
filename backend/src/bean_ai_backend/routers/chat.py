@@ -3,12 +3,13 @@ import json
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from ..config import agents, registry
-from ..db.pool import PoolDep
-from ..identity import CurrentUserDep
+from ..agents.deps import AgentDepsDep
+from ..core.config import agents
+from ..core.connections import ConnectionsDep
 from ..schemas.chat import ChatRequest
-from ..services.chat import open_conversation, run_turn
-from ..services.store import ConversationNotFound
+from ..services.chat.conversations import ConversationNotFound
+from ..services.chat.model_lock import ModelInUse, ModelUnavailable, get_or_lock_model
+from ..services.chat.turns import open_conversation, run_turn
 
 router = APIRouter()
 
@@ -18,25 +19,37 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-# Streams the reply as server-sent events (see services.chat.run_turn for the sequence).
+# Streams the reply as server-sent events (see services.chat.turns.run_turn for the sequence).
 @router.post("/chat")
 async def chat(
-    req: ChatRequest, user: CurrentUserDep, pool: PoolDep
+    req: ChatRequest, deps: AgentDepsDep, connections: ConnectionsDep
 ) -> StreamingResponse:
-    async with pool.connection() as conn:
+    # First, so a refused model doesn't leave an empty conversation behind.
+    try:
+        model = await get_or_lock_model(
+            deps.sessions, connections.vllm, deps.user.id, req.model
+        )
+    except ModelInUse as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    except ModelUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+
+    async with deps.sessions.begin() as session:
         try:
-            conv = await open_conversation(conn, user, req.conversation_id, req.message)
+            conv = await open_conversation(
+                session, deps.user, req.conversation_id, req.message
+            )
         except ConversationNotFound:
             raise HTTPException(
                 status_code=404, detail="Conversation not found"
             ) from None
+
     turn = run_turn(
-        pool,
-        user,
+        deps,
         conv,
         req.message,
         req.agent or agents.default,
-        req.model or registry.default,
+        model,
     )
     return StreamingResponse(
         (sse(event, data) async for event, data in turn),
