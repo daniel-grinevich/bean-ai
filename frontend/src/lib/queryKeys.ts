@@ -1,8 +1,10 @@
 // Every TanStack Query key in the app. Composables read and invalidate through these, never literals.
 // Keys nest, so a prefix addresses a whole family: conversations.all matches every key below it.
 export const queryKeys = {
+  me: ['me'] as const,
   health: ['health'] as const,
   models: ['models'] as const,
+  gpuLock: ['gpu-lock'] as const,
   agents: ['agents'] as const,
   conversations: {
     all: ['conversations'] as const,

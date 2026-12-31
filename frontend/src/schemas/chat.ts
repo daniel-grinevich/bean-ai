@@ -1,6 +1,7 @@
 // POST /api/chat: the request (backend/src/bean_ai_backend/chat/schemas.py) and the server-sent
 // events in its response (backend/src/bean_ai_backend/chat/service.py).
 import * as z from 'zod/mini'
+import { ATTACHMENTS_MAX } from './attachment'
 
 export const MESSAGE_MAX_LENGTH = 8000
 
@@ -9,6 +10,7 @@ export const chatRequest = z.object({
   conversation_id: z.nullable(z.uuid()),
   model: z.nullable(z.string()),
   agent: z.nullable(z.string()),
+  attachment_ids: z.array(z.uuid()).check(z.maxLength(ATTACHMENTS_MAX)),
 })
 export type ChatRequest = z.infer<typeof chatRequest>
 

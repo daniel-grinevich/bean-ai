@@ -17,6 +17,9 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@fontsource-variable/anybody": "^6.0.2",
+    "@fontsource-variable/martian-mono": "^6.0.3",
+    "@fontsource-variable/mona-sans": "^6.0.2",
     "@lucide/vue": "^1.89.0",
     "@shikijs/langs": "^4.5.0",
     "@shikijs/themes": "^4.5.0",

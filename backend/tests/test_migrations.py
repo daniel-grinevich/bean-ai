@@ -42,6 +42,11 @@ TABLES = [
     "app_requests",
     "agent_pull_requests",
     "gpu_lock",
+    "artifacts",
+    "user_artifacts",
+    "message_artifacts",
+    "personal_memories",
+    "agent_memories",
 ]
 ROWS = """
 insert into users (id, zitadel_sub, email, forgejo_username) values
@@ -60,6 +65,16 @@ insert into agent_pull_requests (user_id, app_request_id, repo_owner, repo_name,
                                  status, error) values
   ('00000000-0000-0000-0000-00000000a11c', '00000000-0000-0000-0000-0000000000a1', 'apps',
    'coffee', 'bean/menu', 'failed', 'branch missing');
+insert into artifacts (id, kind, storage_key, filename, content_type, size) values
+  ('00000000-0000-0000-0000-0000000000f1', 'upload', 'a/1', 'menu.pdf', 'application/pdf', 9);
+insert into user_artifacts (artifact_id, user_id) values
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000a11c');
+insert into message_artifacts (message_id, artifact_id)
+  select id, '00000000-0000-0000-0000-0000000000f1' from messages where role = 'user';
+insert into personal_memories (user_id, content) values
+  ('00000000-0000-0000-0000-00000000a11c', 'Likes tea.');
+insert into agent_memories (user_id, content) values
+  ('00000000-0000-0000-0000-00000000a11c', 'Tests run with pytest.');
 """
 
 

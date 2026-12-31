@@ -47,8 +47,59 @@
         "title": "AgentList",
         "type": "object"
       },
+      "Attachment": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "content_type",
+          "size"
+        ],
+        "title": "Attachment",
+        "type": "object"
+      },
+      "Body_upload_attachment_api_attachments_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_attachment_api_attachments_post",
+        "type": "object"
+      },
       "ChatMessage": {
         "properties": {
+          "attachments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -92,6 +143,16 @@
               }
             ],
             "title": "Agent"
+          },
+          "attachment_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Attachment Ids",
+            "type": "array"
           },
           "conversation_id": {
             "anyOf": [
@@ -192,6 +253,91 @@
         "title": "ConversationSummary",
         "type": "object"
       },
+      "GpuLockHolder": {
+        "properties": {
+          "is_you": {
+            "title": "Is You",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "is_you"
+        ],
+        "title": "GpuLockHolder",
+        "type": "object"
+      },
+      "GpuLockStatus": {
+        "properties": {
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GpuLockHolder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
+          "switchable": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Switchable",
+            "type": "array"
+          },
+          "switching": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelSwitch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "online",
+          "model_id",
+          "holder",
+          "seconds_left",
+          "switching",
+          "switchable"
+        ],
+        "title": "GpuLockStatus",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -284,6 +430,37 @@
         "title": "ModelList",
         "type": "object"
       },
+      "ModelSwitch": {
+        "properties": {
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "seconds_left": {
+            "title": "Seconds Left",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_id",
+          "seconds_left"
+        ],
+        "title": "ModelSwitch",
+        "type": "object"
+      },
+      "SwitchRequest": {
+        "properties": {
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id"
+        ],
+        "title": "SwitchRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -348,6 +525,82 @@
           }
         },
         "summary": "List Agents"
+      }
+    },
+    "/api/attachments": {
+      "post": {
+        "operationId": "upload_attachment_api_attachments_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_attachment_api_attachments_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Attachment"
+      }
+    },
+    "/api/attachments/{artifact_id}": {
+      "get": {
+        "operationId": "get_attachment_api_attachments__artifact_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artifact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Attachment"
       }
     },
     "/api/chat": {
@@ -477,6 +730,96 @@
           }
         },
         "summary": "Get Conversation"
+      }
+    },
+    "/api/gpu-lock": {
+      "delete": {
+        "description": "Does nothing if you don't hold it.",
+        "operationId": "release_lock_api_gpu_lock_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuLockStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Release Lock"
+      },
+      "get": {
+        "operationId": "get_lock_api_gpu_lock_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuLockStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Lock"
+      },
+      "post": {
+        "operationId": "take_lock_api_gpu_lock_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuLockStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Take Lock"
+      }
+    },
+    "/api/gpu-lock/switch": {
+      "post": {
+        "description": "Start loading another local model. Takes the lock if it's free. Poll GET until `switching`\nis null; `model_id` then says what runs, which is the old model if the new one didn't start.",
+        "operationId": "switch_api_gpu_lock_switch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuLockStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch"
       }
     },
     "/api/health": {

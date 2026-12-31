@@ -89,7 +89,7 @@ describe('useSendMessage', () => {
     expect(stored?.messages.at(-1)).toMatchObject({ status: 'error', error: 'provider down' })
 
     const replyId = stored?.messages.at(-1)?.id ?? ''
-    expect(discard(NEW_CONVERSATION_ID, replyId)).toBe('hi')
+    expect(discard(NEW_CONVERSATION_ID, replyId)).toMatchObject({ content: 'hi' })
     expect(queryClient.getQueryData<UiConversation>(key)?.messages).toEqual([])
   })
 })

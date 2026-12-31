@@ -1,3 +1,4 @@
+import type { Attachment } from '@/schemas/attachment'
 import type { Role } from '@/schemas/conversation'
 
 export type MessageStatus = 'done' | 'streaming' | 'stopped' | 'error'
@@ -9,6 +10,7 @@ export interface UiMessage {
   content: string
   status: MessageStatus
   error?: string
+  attachments?: Attachment[]
 }
 
 // A conversation as the UI sees it. id is null for the new-chat draft (see lib/queryKeys.ts).

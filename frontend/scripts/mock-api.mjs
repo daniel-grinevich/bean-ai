@@ -89,13 +89,59 @@ const AGENTS = {
   ],
 }
 
+let lockedUntil = 0
+
+// The GPUs: one local model at a time; switching takes a while (MOCK_SWITCH_MS).
+const SWITCH_MS = Number(process.env.MOCK_SWITCH_MS ?? 70_000)
+const LOCAL = [
+  { id: 'qwen3-14b-abliterated', label: 'Qwen3 14B uncensored (local)', provider: 'vllm' },
+  { id: 'qwen3-coder-30b', label: 'Qwen3 Coder 30B (local)', provider: 'vllm' },
+]
+let running = LOCAL[0].id
+let loading = null
+
+function gpuLock() {
+  if (loading && Date.now() >= loading.until) {
+    running = loading.id
+    loading = null
+  }
+  const left = Math.floor((lockedUntil - Date.now()) / 1000)
+  return {
+    online: !loading,
+    model_id: loading ? null : running,
+    holder: left > 0 ? { name: 'dev@localhost', is_you: true } : null,
+    seconds_left: left > 0 ? left : null,
+    switching: loading && {
+      model_id: loading.id,
+      seconds_left: Math.max(0, Math.round((loading.until - Date.now()) / 1000)),
+    },
+    switchable: LOCAL.map((m) => m.id),
+  }
+}
+
+function modelList() {
+  const { model_id } = gpuLock()
+  const local = LOCAL.map((m) => ({ ...m, available: m.id === model_id }))
+  return { ...MODELS, models: [...MODELS.models, ...local] }
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`)
   const match = url.pathname.match(/^\/api\/conversations\/([^/]+)$/)
 
   if (req.method === 'GET' && url.pathname === '/api/health')
     return json(res, 200, { status: 'ok', model: 'mock (no LLM)' })
-  if (req.method === 'GET' && url.pathname === '/api/models') return json(res, 200, MODELS)
+  if (req.method === 'GET' && url.pathname === '/api/me')
+    return json(res, 200, { email: 'dev@localhost', forgejo_username: null })
+  if (req.method === 'GET' && url.pathname === '/api/models') return json(res, 200, modelList())
+  if (url.pathname.startsWith('/api/gpu-lock')) {
+    if (req.method === 'POST') lockedUntil = Date.now() + 30 * 60_000
+    if (req.method === 'DELETE') lockedUntil = 0
+    if (url.pathname.endsWith('/switch')) {
+      loading = { id: (await readBody(req)).model_id, until: Date.now() + SWITCH_MS }
+    }
+    return json(res, 200, gpuLock())
+  }
   if (req.method === 'GET' && url.pathname === '/api/agents') return json(res, 200, AGENTS)
   if (req.method === 'GET' && url.pathname === '/api/conversations') {
     return json(
@@ -121,7 +167,7 @@ createServer(async (req, res) => {
     // Like the backend: an omitted or null model means the default.
     const model = body.model ?? MODELS.default
     if (!message?.trim()) return json(res, 422, { detail: 'message is required' })
-    if (!MODELS.models.some((m) => m.id === model))
+    if (!modelList().models.some((m) => m.id === model))
       return json(res, 422, { detail: `Unknown model '${model}'` })
     let c = conversation_id && conversations.get(conversation_id)
     if (conversation_id && !c) return json(res, 404, { detail: 'Conversation not found' })

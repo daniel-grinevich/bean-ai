@@ -18,7 +18,7 @@ class ModelInfo(BaseModel):
     id: str
     label: str
     provider: Provider
-    # Whether the server has the provider's API key (vllm: its URL). Not whether it's up.
+    # Cloud: whether the server has the provider's API key. Local: whether the GPUs run it now.
     available: bool
 
 

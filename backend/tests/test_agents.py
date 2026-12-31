@@ -1,9 +1,11 @@
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
 from pydantic_ai.agent.spec import get_capability_registry
 from pydantic_ai.models.test import TestModel
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bean_ai_backend.agents import registry as agent_registry
 from bean_ai_backend.agents.deps import AgentDeps
@@ -17,6 +19,7 @@ from bean_ai_backend.agents.registry import (
 from bean_ai_backend.agents.tools import CAPABILITY_TYPES
 from bean_ai_backend.core.config import settings
 from bean_ai_backend.lib.forgejo import Forgejo, ForgejoClient
+from bean_ai_backend.services.memory.memories import Memories
 
 CLAUDE = "claude-sonnet-5"
 
@@ -118,8 +121,25 @@ def test_senior_dev_daniel_refuses_to_run_without_forgejo(
         agent.run_sync("hi", deps=make_deps())
 
 
+@pytest.fixture
+def no_memories(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests without a database: nothing is remembered."""
+
+    async def load(*args: object) -> Memories:
+        return Memories(user=[], work=[])
+
+    @asynccontextmanager
+    async def begin(self: object):
+        yield None
+
+    monkeypatch.setattr("bean_ai_backend.services.memory.memories.load", load)
+    monkeypatch.setattr(async_sessionmaker, "begin", begin)
+
+
 def test_senior_dev_daniel_gets_the_app_tools(
-    monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
+    no_memories: None,
+    monkeypatch: pytest.MonkeyPatch,
+    make_deps: Callable[..., AgentDeps],
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
@@ -137,11 +157,17 @@ def test_senior_dev_daniel_gets_the_app_tools(
         "read_file",
         "request_app",
         "propose_change",
+        "read_attachment",
+        "search_attachment",
+        "write_memory",
+        "forget_memory",
     ]
 
 
-def test_bean_agent_has_no_tools(
-    monkeypatch: pytest.MonkeyPatch, make_deps: Callable[..., AgentDeps]
+def test_bean_agent_has_only_the_shared_tools(
+    no_memories: None,
+    monkeypatch: pytest.MonkeyPatch,
+    make_deps: Callable[..., AgentDeps],
 ) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
     model = TestModel(call_tools=[])
@@ -149,4 +175,10 @@ def test_bean_agent_has_no_tools(
     with get_agent("bean", CLAUDE).override(model=model):
         get_agent("bean", CLAUDE).run_sync("hi", deps=make_deps())
 
-    assert model.last_model_request_parameters.function_tools == []
+    tools = model.last_model_request_parameters.function_tools
+    assert [t.name for t in tools] == [
+        "read_attachment",
+        "search_attachment",
+        "write_memory",
+        "forget_memory",
+    ]

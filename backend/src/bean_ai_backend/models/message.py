@@ -1,11 +1,14 @@
 from datetime import datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.database import Base
+
+if TYPE_CHECKING:
+    from .artifact import Artifact
 
 Role = Literal["user", "assistant"]
 
@@ -33,3 +36,11 @@ class Message(Base):
     content: Mapped[str]
     model: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    # The attached files. Load them with selectinload; written by services/chat/conversations.py.
+    artifacts: Mapped[list["Artifact"]] = relationship(
+        secondary="message_artifacts",
+        order_by="Artifact.created_at",
+        lazy="raise",
+        viewonly=True,
+    )

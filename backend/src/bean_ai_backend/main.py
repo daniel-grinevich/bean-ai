@@ -13,7 +13,7 @@ from .core.connections import open_connections
 from .core.database import make_sessions, open_engine
 from .core.migrate import migrate
 from .core.observability import setup_tracing
-from .routers import agents, chat, conversations, health, users
+from .routers import agents, attachments, chat, conversations, gpu_lock, health, users
 
 logger = logging.getLogger("bean")
 
@@ -59,7 +59,9 @@ logged_in = [Depends(current_user)]
 app.include_router(health.router, prefix="/api")
 app.include_router(users.router, prefix="/api", dependencies=logged_in)
 app.include_router(agents.router, prefix="/api", dependencies=logged_in)
+app.include_router(gpu_lock.router, prefix="/api", dependencies=logged_in)
 app.include_router(conversations.router, prefix="/api", dependencies=logged_in)
+app.include_router(attachments.router, prefix="/api", dependencies=logged_in)
 app.include_router(chat.router, prefix="/api", dependencies=logged_in)
 
 # None when tracing is off (no OTEL_EXPORTER_OTLP_ENDPOINT).

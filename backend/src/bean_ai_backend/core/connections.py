@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from ..lib.forgejo import Forgejo
+from ..lib.storage import StorageClient
 from ..lib.vllm import VllmClient
 
 
@@ -15,12 +16,17 @@ from ..lib.vllm import VllmClient
 class Connections:
     forgejo: Forgejo | None
     vllm: VllmClient | None
+    storage: StorageClient | None
 
 
 @asynccontextmanager
 async def open_connections() -> AsyncIterator[Connections]:
 
-    connections = Connections(forgejo=Forgejo.from_env(), vllm=VllmClient.from_env())
+    connections = Connections(
+        forgejo=Forgejo.from_env(),
+        vllm=VllmClient.from_env(),
+        storage=StorageClient.from_env(),
+    )
 
     async with AsyncExitStack() as stack:
         for field in fields(connections):

@@ -7,7 +7,13 @@ import { server } from '@/test/setup'
 import { ApiError } from './apiError'
 import { streamChat } from './chatStream'
 
-const request: ChatRequest = { message: 'hi', conversation_id: null, model: null, agent: null }
+const request: ChatRequest = {
+  message: 'hi',
+  conversation_id: null,
+  model: null,
+  agent: null,
+  attachment_ids: [],
+}
 
 async function collect(gen: AsyncGenerator<unknown>) {
   const out: unknown[] = []

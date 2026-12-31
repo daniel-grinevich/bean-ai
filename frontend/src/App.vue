@@ -40,7 +40,7 @@ useHotkey(
       style="--sidebar-width: 18rem"
     >
       <ConversationSidebar @new-chat="newChat" />
-      <SidebarInset class="min-w-0">
+      <SidebarInset class="min-w-0 bg-transparent">
         <!-- SidebarProvider sets a 0ms tooltip delay; keep the app's 300ms for the main area. -->
         <TooltipProvider :delay-duration="300">
           <RouterView />

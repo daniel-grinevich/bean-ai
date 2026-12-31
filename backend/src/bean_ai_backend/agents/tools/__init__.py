@@ -3,6 +3,14 @@ from pydantic_ai.capabilities import AbstractCapability
 from ..deps import AgentDeps
 from .apps import AppPlatform
 from .engineering import RepoFiles
+from .files import Files
+from .memory import Memory
 
 # Our capabilities that agents.yaml can name, on top of Pydantic AI's built-ins.
-CAPABILITY_TYPES: list[type[AbstractCapability[AgentDeps]]] = [AppPlatform, RepoFiles]
+CAPABILITY_TYPES: list[type[AbstractCapability[AgentDeps]]] = [
+    AppPlatform,
+    RepoFiles,
+]
+
+# What every agent has, without naming it in agents.yaml.
+EVERY_AGENT: list[AbstractCapability[AgentDeps]] = [Files(), Memory()]

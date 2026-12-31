@@ -41,8 +41,8 @@ models:
     enabled: true
     settings: {max_tokens: 64000}
 
-  # Local models on servero7's GPUs. vLLM loads one at a time, so only the one that's loaded
-  # is enabled. `model` must match vLLM's --served-model-name. max_tokens stays small because
+  # Local models on servero7's GPUs. They run one at a time; bean asks vLLM which, and the
+  # others show as "not running". `model` must match vLLM's --served-model-name. max_tokens stays small because
   # the chat and the reply share about 32k tokens.
   - id: qwen3-14b-abliterated
     label: Qwen3 14B uncensored (local)
@@ -55,7 +55,7 @@ models:
     label: Qwen3 Coder 30B (local)
     provider: vllm
     model: qwen3-coder-30b
-    enabled: false
+    enabled: true
     settings: {max_tokens: 8192}
 
   # Reasoning, for legal work. Not tested on our GPUs yet.

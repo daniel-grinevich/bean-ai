@@ -32,7 +32,7 @@ async def test_forgejo_needs_all_its_settings(
 
 async def test_nothing_set_up_still_starts() -> None:
     async with open_connections() as connections:
-        assert connections == Connections(forgejo=None, vllm=None)
+        assert connections == Connections(forgejo=None, vllm=None, storage=None)
 
 
 async def test_every_client_is_closed_at_the_end(everything_set: None) -> None:

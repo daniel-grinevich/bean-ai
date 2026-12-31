@@ -1,55 +1,103 @@
 <script setup lang="ts">
-import AsyncState from '@/components/shared/AsyncState.vue'
+import { computed, ref } from 'vue'
+import OptionPicker from '@/components/shared/OptionPicker.vue'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useModels, useSelectedModel } from '@/composables/useModels'
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { useGpuLock, useSwitchModel } from '@/composables/useGpuLock'
+import { useModelLabel, useModels, useSelectedModel } from '@/composables/useModels'
+import type { ModelInfo } from '@/schemas/model'
 import { useUiStore } from '@/stores/ui'
-import PickerError from './PickerError.vue'
 
 const ui = useUiStore()
 const models = useModels()
-const selected = useSelectedModel()
+const label = useModelLabel()
+const current = useSelectedModel()
+const { lock } = useGpuLock()
+const switchModel = useSwitchModel()
 
-function choose(value: unknown) {
-  if (typeof value === 'string') ui.model = value
+// Someone else holds the GPUs, so only they can switch.
+const otherHolder = computed(() => {
+  const holder = lock.data.value?.holder
+  return holder && !holder.is_you ? holder.name : null
+})
+const canSwitchTo = (m: ModelInfo) =>
+  !m.available &&
+  !lock.data.value?.switching &&
+  !otherHolder.value &&
+  !!lock.data.value?.switchable.includes(m.id)
+
+function note(m: ModelInfo) {
+  if (m.available) return m.provider === 'vllm' ? 'running' : ''
+  if (m.provider !== 'vllm') return 'key not set'
+  if (lock.data.value?.switching) {
+    return lock.data.value.switching.model_id === m.id ? 'loading…' : 'GPUs busy'
+  }
+  if (canSwitchTo(m)) return 'switch, about 1 min'
+  return otherHolder.value ? `${otherHolder.value} has the GPUs` : 'not running'
+}
+
+// Picking a local model that isn't running asks first, because it stops the one that is.
+const target = ref<string | null>(null)
+const confirmOpen = ref(false)
+const selected = computed({
+  get: () => current.value,
+  set: (id) => {
+    const model = models.data.value?.models.find((m) => m.id === id)
+    if (model && canSwitchTo(model)) {
+      target.value = model.id
+      confirmOpen.value = true
+    } else {
+      ui.model = id
+    }
+  },
+})
+
+function confirmSwitch() {
+  const id = target.value
+  if (id) switchModel.mutate(id, { onSuccess: () => (ui.model = id) })
+  confirmOpen.value = false
 }
 </script>
 
 <template>
-  <AsyncState
-    :data="models.data.value"
+  <OptionPicker
+    v-model="selected"
+    label="Model"
+    :options="models.data.value?.models"
     :loading="models.isLoading.value"
     :error="models.error.value"
+    :is-disabled="(m) => !m.available && !canSwitchTo(m)"
     @retry="models.refetch()"
   >
-    <template #loading><Skeleton class="h-4 w-24" aria-label="Loading models" /></template>
-    <template #error="{ error, retry }">
-      <PickerError label="Models" :error="error" @retry="retry" />
+    <template #value="{ option }">{{ option.label }}</template>
+    <template #option="{ option }">
+      {{ option.label }}
+      <span v-if="note(option)" class="text-xs text-muted-foreground">{{ note(option) }}</span>
     </template>
-    <template #default="{ data }">
-      <Select :model-value="selected ?? undefined" @update:model-value="choose">
-        <SelectTrigger
-          size="sm"
-          class="-ml-2 h-6 border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none dark:bg-transparent"
-          aria-label="Choose model"
-        >
-          <SelectValue placeholder="Model" />
-        </SelectTrigger>
-        <SelectContent position="popper" align="start" class="min-w-52">
-          <SelectLabel>Model</SelectLabel>
-          <SelectItem v-for="m in data.models" :key="m.id" :value="m.id" :disabled="!m.available">
-            {{ m.label }}
-            <span v-if="!m.available" class="text-xs text-muted-foreground">key not set</span>
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </template>
-  </AsyncState>
+  </OptionPicker>
+
+  <AlertDialog v-model:open="confirmOpen">
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Switch the GPUs to {{ label(target) }}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          This stops {{ label(lock.data.value?.model_id ?? null) ?? 'the running model' }} for
+          everyone and cuts off any reply it's writing. Local models can't be used for about a
+          minute. Cloud models keep working.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogAction @click="confirmSwitch">Switch model</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 </template>

@@ -5,7 +5,7 @@
 #
 # Per agent:
 #   description   what the agent is for (an orchestrator will read this to pick an agent)
-#   capabilities  what it can do: Pydantic AI built-ins (WebSearch, Thinking, ...) or ours, listed in
+#   capabilities  what it can do besides files and memory, which every agent has: Pydantic AI built-ins (WebSearch, Thinking, ...) or ours, listed in
 #                 agents/tools/__init__.py (AppPlatform, RepoFiles, ...). An agent whose capability can't be
 #                 set up here (e.g. AppPlatform without the Forgejo settings) fails with that reason when
 #                 picked; the rest still work.

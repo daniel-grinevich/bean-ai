@@ -7,10 +7,12 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.models.openrouter import OpenRouterModel
+from vllm_fake import vllm_running
 
 from bean_ai_backend.agents.errors import AgentUnavailable
 from bean_ai_backend.agents.factory import MissingApiKey, build_model, get_agent
 from bean_ai_backend.core.config import agents, model_registry, settings
+from bean_ai_backend.core.connections import Connections
 
 CLAUDE = "claude-sonnet-5"
 DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
@@ -50,6 +52,7 @@ def test_models_availability_follows_keys(
         DEEPSEEK,
         "z-ai/glm-5.3",
         LOCAL,
+        "qwen3-coder-30b",
     ]
     assert body["models"][0] == {
         "id": CLAUDE,
@@ -60,7 +63,9 @@ def test_models_availability_follows_keys(
     assert not any(m["available"] for m in body["models"])
 
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
-    monkeypatch.setattr(settings, "vllm_url", "http://vllm.test:8000")
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=vllm_running(LOCAL), storage=None
+    )
     available = {
         m["id"]: m["available"] for m in client.get("/api/models").json()["models"]
     }
@@ -70,7 +75,20 @@ def test_models_availability_follows_keys(
         DEEPSEEK: False,
         "z-ai/glm-5.3": False,
         LOCAL: True,
+        "qwen3-coder-30b": False,  # the GPUs run one at a time
     }
+
+
+@pytest.mark.parametrize("running", [None, "some-other-model"])
+def test_a_local_model_that_is_not_running_is_unavailable(
+    client: TestClient, caplog: pytest.LogCaptureFixture, running: str | None
+) -> None:
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=vllm_running(running), storage=None
+    )
+    models = client.get("/api/models").json()["models"]
+    assert not next(m for m in models if m["id"] == LOCAL)["available"]
+    assert (running or "marked unavailable") in caplog.text
 
 
 def test_build_model_routes_by_provider(monkeypatch: pytest.MonkeyPatch) -> None:

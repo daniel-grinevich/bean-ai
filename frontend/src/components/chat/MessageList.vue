@@ -2,8 +2,9 @@
 import { ArrowDown } from '@lucide/vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useScroll } from '@vueuse/core'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
+import { useSky } from '@/composables/useSky'
 import type { UiMessage } from '@/lib/types'
 import ChatMessage from './ChatMessage.vue'
 
@@ -20,8 +21,8 @@ const virtualizer = useVirtualizer(
     estimateSize: (i: number) => (props.messages[i]?.role === 'user' ? 64 : 160),
     getItemKey: (i: number) => props.messages[i]?.id ?? i,
     overscan: 6,
-    paddingStart: 24,
-    paddingEnd: 24,
+    paddingStart: 32,
+    paddingEnd: 16,
   })),
 )
 // Each visible row with its message (an index past the end is skipped rather than asserted).
@@ -37,8 +38,16 @@ function measure(el: unknown) {
 }
 
 // Follow the reply while the user is at the bottom; stop following if they scroll up.
-const { arrivedState } = useScroll(scrollEl, { offset: { bottom: 80 } })
+const { arrivedState, y } = useScroll(scrollEl, { offset: { bottom: 80 } })
 const pinned = ref(true)
+
+// The stars behind the chat move as you scroll, and stretch the deeper you go. They hold still
+// while the list scrolls by itself to follow a reply.
+const { travel } = useSky()
+watch(y, (now, before) => {
+  if (!(props.streaming && pinned.value)) travel(now - before, now)
+})
+onBeforeUnmount(() => travel(0, 0))
 watch(
   () => arrivedState.bottom,
   (atBottom) => (pinned.value = atBottom),
@@ -75,10 +84,11 @@ defineExpose({ scrollToBottom })
 </script>
 
 <template>
-  <div class="relative min-h-0 flex-1">
+  <!-- The margin is the room the message box's outlines need. -->
+  <div class="relative mb-6 min-h-0 flex-1">
     <div
       ref="scrollEl"
-      class="h-full overflow-y-auto overscroll-contain [overflow-anchor:none] focus-visible:outline-none"
+      class="h-full overflow-y-auto overscroll-contain [mask-image:linear-gradient(transparent,black_1.5rem,black_calc(100%-1.5rem),transparent)] [overflow-anchor:none] focus-visible:outline-none"
       role="log"
       aria-label="Conversation"
       aria-live="polite"
@@ -86,7 +96,7 @@ defineExpose({ scrollToBottom })
       tabindex="0"
     >
       <div
-        class="relative mx-auto w-full max-w-3xl px-4"
+        class="relative mx-auto w-full max-w-[46rem] px-4"
         :style="{ height: `${virtualizer.getTotalSize()}px` }"
       >
         <div
@@ -94,7 +104,7 @@ defineExpose({ scrollToBottom })
           :key="String(item.key)"
           :ref="measure"
           :data-index="item.index"
-          class="absolute inset-x-4 top-0 pb-6"
+          class="absolute inset-x-4 top-0 pb-8"
           :style="{ transform: `translateY(${item.start}px)` }"
         >
           <ChatMessage :message="message" :can-retry="canRetry" @retry="emit('retry', $event)" />
@@ -112,7 +122,7 @@ defineExpose({ scrollToBottom })
         v-if="!pinned"
         size="icon"
         variant="outline"
-        class="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md"
+        class="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full shadow-md"
         aria-label="Scroll to latest message"
         @click="scrollToBottom('smooth')"
       >
