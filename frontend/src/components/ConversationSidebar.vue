@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { Ellipsis, MessageSquare, SquarePen, Trash2 } from '@lucide/vue'
-import { formatTimeAgo } from '@vueuse/core'
+import { Ellipsis, SquarePen, Trash2 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import AccountMenu from '@/components/AccountMenu.vue'
+import BeanMark from '@/components/BeanMark.vue'
+import SidebarToggle from '@/components/SidebarToggle.vue'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
 import ListSkeleton from '@/components/shared/skeletons/ListSkeleton.vue'
@@ -35,7 +37,6 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
 import {
@@ -43,6 +44,7 @@ import {
   useCurrentConversationId,
   useDeleteConversation,
 } from '@/composables/useConversations'
+import { shortAge } from '@/lib/shortAge'
 import type { ConversationSummary } from '@/schemas/conversation'
 
 const emit = defineEmits<{ newChat: [] }>()
@@ -73,23 +75,34 @@ function confirmDelete() {
   if (pendingDelete.value) remove.mutate(pendingDelete.value.id)
   confirmOpen.value = false
 }
-
-const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
 </script>
 
 <template>
   <!-- Collapsed on desktop it slides off screen; inert keeps its links out of the tab order. -->
   <Sidebar :inert="(!isMobile && !open) || undefined">
-    <SidebarHeader>
-      <Button variant="outline" class="justify-start" @click="emit('newChat')">
+    <SidebarHeader class="gap-3 px-3 pt-0 pb-2">
+      <div class="flex h-14 items-center justify-between">
+        <RouterLink
+          to="/"
+          class="flex w-fit items-center gap-2.5 rounded-sm px-2 font-display text-lg"
+        >
+          <BeanMark class="size-6 neon text-primary" />
+          bean
+        </RouterLink>
+        <SidebarToggle />
+      </div>
+      <Button
+        variant="outline"
+        class="h-9 justify-start bg-card dark:bg-card"
+        @click="emit('newChat')"
+      >
         <SquarePen /> New chat
         <Kbd v-if="!isMobile" class="ml-auto">⌘K</Kbd>
       </Button>
     </SidebarHeader>
-    <SidebarSeparator class="mx-0" />
-    <SidebarContent>
+    <SidebarContent class="gap-4 px-1">
       <SidebarGroup>
-        <SidebarGroupLabel>Recent</SidebarGroupLabel>
+        <SidebarGroupLabel>Recent chats</SidebarGroupLabel>
         <SidebarGroupContent>
           <nav aria-label="Conversations">
             <AsyncState
@@ -110,18 +123,18 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
               <template #default="{ data }">
                 <SidebarMenu>
                   <SidebarMenuItem v-for="c in data" :key="c.id">
-                    <SidebarMenuButton as-child size="lg" :is-active="currentId === c.id">
+                    <SidebarMenuButton class="h-9" as-child :is-active="currentId === c.id">
                       <RouterLink
                         :to="`/c/${c.id}`"
                         :aria-current="currentId === c.id ? 'page' : undefined"
                       >
-                        <MessageSquare class="text-muted-foreground" aria-hidden="true" />
-                        <span class="flex min-w-0 flex-col">
-                          <span class="truncate">{{ c.title || 'Untitled' }}</span>
-                          <span class="text-xs font-normal text-muted-foreground">
-                            {{ timeAgo(c.updated_at) }}
-                          </span>
-                        </span>
+                        <span class="min-w-0 flex-1 truncate">{{ c.title || 'Untitled' }}</span>
+                        <time
+                          :datetime="c.updated_at"
+                          class="shrink-0 font-mono text-[0.625rem] font-normal text-muted-foreground"
+                        >
+                          {{ shortAge(c.updated_at) }}
+                        </time>
                       </RouterLink>
                     </SidebarMenuButton>
                     <DropdownMenu>
@@ -147,6 +160,7 @@ const timeAgo = (iso: string) => formatTimeAgo(new Date(iso))
         </SidebarGroupContent>
       </SidebarGroup>
     </SidebarContent>
+    <AccountMenu />
 
     <AlertDialog v-model:open="confirmOpen">
       <AlertDialogContent>

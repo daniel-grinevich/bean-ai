@@ -17,6 +17,8 @@ server {
         proxy_buffering off;
         proxy_cache off;
         proxy_read_timeout 300s;
+        # Uploads: the backend's 20 MB file limit plus the form around it. nginx's default is 1 MB.
+        client_max_body_size 21m;
     }
 
     # Hashed build assets never change.

@@ -1,6 +1,7 @@
 // Canned API data for tests, typed by the API schemas so they can't drift from them.
 import type { AgentList } from '@/schemas/agent'
 import type { Conversation } from '@/schemas/conversation'
+import type { GpuLock } from '@/schemas/gpuLock'
 import type { Health } from '@/schemas/health'
 import type { ModelList } from '@/schemas/model'
 
@@ -19,6 +20,15 @@ export const AGENTS: AgentList = {
     { id: 'bean', description: 'Ops assistant for the coffee-machine fleet' },
     { id: 'senior-dev-daniel', description: 'Builds and changes apps on the app platform' },
   ],
+}
+
+export const GPU_LOCK: GpuLock = {
+  online: true,
+  model_id: 'qwen3-14b-abliterated',
+  holder: null,
+  seconds_left: null,
+  switching: null,
+  switchable: [],
 }
 
 export const HEALTH: Health = { status: 'ok', model: 'claude-sonnet-5' }

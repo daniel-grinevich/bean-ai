@@ -9,19 +9,32 @@ export function useModels() {
   return useApi({
     queryKey: queryKeys.models,
     queryFn: () => apiClient('/api/models', modelList),
-    staleTime: 5 * 60_000,
+    // Short, because the GPUs can switch models at any time.
+    staleTime: 30_000,
   })
 }
 
-// The model to send with: the saved choice if the server still offers it and has its key, else the
-// server default. Null until the list loads, which lets the server pick its default.
-export function useSelectedModel() {
+export function useModelLabel() {
+  const models = useModels()
+  return (id: string | null) => models.data.value?.models.find((m) => m.id === id)?.label ?? id
+}
+
+// The model to send with: the saved choice, or the server default if that was never made, is gone
+// or has no key. A local model stays chosen while it isn't running: a chat that was meant to stay at
+// home must not move to a cloud provider by itself. Null until the list loads.
+export function useSelectedModelInfo() {
   const ui = useUiStore()
   const models = useModels()
   return computed(() => {
     const list = models.data.value
-    if (!list) return null
-    const saved = list.models.find((m) => m.id === ui.model)
-    return saved?.available ? saved.id : list.default
+    const saved = list?.models.find((m) => m.id === ui.model)
+    if (saved && (saved.available || saved.provider === 'vllm')) return saved
+    return list?.models.find((m) => m.id === list.default) ?? null
   })
+}
+
+// Null lets the server pick its default.
+export function useSelectedModel() {
+  const info = useSelectedModelInfo()
+  return computed(() => info.value?.id ?? null)
 }

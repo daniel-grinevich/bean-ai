@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/apiError'
 import { streamChat } from '@/lib/chatStream'
 import { conversationKey, queryKeys } from '@/lib/queryKeys'
 import { newId, type UiConversation, type UiMessage } from '@/lib/types'
+import type { Attachment } from '@/schemas/attachment'
 import type { ChatRequest } from '@/schemas/chat'
 import type { ConversationSummary } from '@/schemas/conversation'
 import { useChatStore } from '@/stores/chat'
@@ -16,6 +17,7 @@ import { useSelectedModel } from './useModels'
 interface SendVariables {
   text: string
   conversationId: string | null
+  attachments?: Attachment[]
 }
 
 interface SendResult {
@@ -61,11 +63,17 @@ export function useSendMessage() {
 
   // Error, not ApiError: a stream can also fail with a StreamError.
   return useApiMutation<SendResult, Error, SendVariables>({
-    mutationFn: async ({ text, conversationId }) => {
+    mutationFn: async ({ text, conversationId, attachments = [] }) => {
       const controller = new AbortController()
       chat.controller = controller
 
-      const user: UiMessage = { id: newId(), role: 'user', content: text, status: 'done' }
+      const user: UiMessage = {
+        id: newId(),
+        role: 'user',
+        content: text,
+        status: 'done',
+        attachments,
+      }
       const reply: UiMessage = { id: newId(), role: 'assistant', content: '', status: 'streaming' }
       let id = conversationId
       if (id) appendMessages(id, titleFrom(text), [user, reply])
@@ -78,8 +86,12 @@ export function useSendMessage() {
           conversation_id: id,
           model: model.value,
           agent: agent.value,
+          attachment_ids: attachments.map((a) => a.id),
         }
         for await (const ev of streamChat(request, controller.signal)) {
+          // The server claimed or renewed the GPU lock before it sent `start`.
+          if (ev.event === 'start')
+            void queryClient.invalidateQueries({ queryKey: queryKeys.gpuLock })
           if (ev.event === 'start' && !id) {
             const newConversationId = ev.data.conversation_id
             id = newConversationId
@@ -132,7 +144,10 @@ export function useSendMessage() {
         description: offline ? 'Check that the backend is running.' : err.message,
       })
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list() }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gpuLock })
+      return queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list() })
+    },
   })
 }
 
@@ -143,11 +158,11 @@ const draftWith = (messages: UiMessage[]): UiConversation => ({
   messages,
 })
 
-// Removes a failed reply and the user message before it, returning that message's text.
+// Removes a failed reply and the user message before it, returning that message.
 export function useDiscardFailedTurn() {
   const queryClient = useQueryClient()
 
-  return (conversationId: string | null, replyId: string): string | null => {
+  return (conversationId: string | null, replyId: string): UiMessage | null => {
     const key = conversationKey(conversationId)
     const messages = queryClient.getQueryData<UiConversation>(key)?.messages
     if (!messages) return null
@@ -156,6 +171,6 @@ export function useDiscardFailedTurn() {
     if (index < 1 || user?.role !== 'user') return null
     const rest = messages.filter((_, i) => i !== index && i !== index - 1)
     queryClient.setQueryData<UiConversation>(key, (c) => c && { ...c, messages: rest })
-    return user.content
+    return user
   }
 }

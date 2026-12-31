@@ -7,7 +7,7 @@ export const modelInfo = z.object({
   id: z.string(),
   label: z.string(),
   provider: modelProvider,
-  // False when the server has no API key (vllm: no URL) for the provider.
+  // Cloud: whether the server has the provider's API key. vllm: whether the GPUs run it now.
   available: z.boolean(),
 })
 export type ModelInfo = z.infer<typeof modelInfo>
