@@ -8,6 +8,7 @@ from ..core.connections import ConnectionsDep
 from ..core.database import Sessions, SessionsDep
 from ..lib.code_repos import RepoSource
 from ..lib.forgejo import Forgejo
+from ..lib.storage import StorageClient
 from ..models.user import User
 
 
@@ -26,12 +27,19 @@ class AgentDeps:
     repo: RepoSource | None = None
     # None when any of FORGEJO_URL, FORGEJO_TOKEN and FORGEJO_PERMS_TOKEN isn't set.
     forgejo: Forgejo | None = None
+    # None when STORAGE_URL isn't set; then there are no files either.
+    storage: StorageClient | None = None
 
 
 def get_agent_deps(
     user: CurrentUserDep, sessions: SessionsDep, connections: ConnectionsDep
 ) -> AgentDeps:
-    return AgentDeps(user=user, sessions=sessions, forgejo=connections.forgejo)
+    return AgentDeps(
+        user=user,
+        sessions=sessions,
+        forgejo=connections.forgejo,
+        storage=connections.storage,
+    )
 
 
 AgentDepsDep = Annotated[AgentDeps, Depends(get_agent_deps)]

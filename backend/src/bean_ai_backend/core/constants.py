@@ -21,3 +21,6 @@ MIGRATION_LOCK_TIMEOUT = "30s"
 
 # The GPU lock frees itself this long after the holder's last message.
 MODEL_LOCK_DURATION = timedelta(minutes=30)
+# What the countdown for a model switch starts from. Measured 2026-12-30: 66 s to the coder, 41 s to
+# the 14B.
+MODEL_SWITCH_DURATION = timedelta(seconds=70)

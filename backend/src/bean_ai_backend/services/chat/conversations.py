@@ -4,6 +4,7 @@ The caller owns the unit of work (`async with sessions.begin() as session:`). An
 conversation behaves exactly like one that doesn't exist.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -14,6 +15,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ...models.artifact import Artifact, MessageArtifact
 from ...models.conversation import Conversation
 from ...models.message import Message
 
@@ -55,7 +57,7 @@ async def get(
     stmt = (
         select(Conversation)
         .where(Conversation.id == conversation_id, Conversation.user_id == user_id)
-        .options(selectinload(Conversation.messages))
+        .options(selectinload(Conversation.messages).selectinload(Message.artifacts))
     )
     return await session.scalar(stmt)
 
@@ -113,8 +115,9 @@ async def record_turn(
     reply: str,
     history: list[ModelMessage],
     model: str,
+    files: Sequence[Artifact] = (),
 ) -> None:
-    """Save one completed turn: the new history and the two displayed messages.
+    """Save one completed turn: the new history, the two displayed messages and the user's files.
 
     Raises ConversationNotFound if the conversation was deleted while the reply streamed.
     """
@@ -134,14 +137,12 @@ async def record_turn(
         )
     )
     assert position is not None  # an aggregate always returns one row
+    question = Message(
+        conversation_id=conversation_id, position=position, role="user", content=user
+    )
     session.add_all(
         [
-            Message(
-                conversation_id=conversation_id,
-                position=position,
-                role="user",
-                content=user,
-            ),
+            question,
             Message(
                 conversation_id=conversation_id,
                 position=position + 1,
@@ -150,5 +151,9 @@ async def record_turn(
                 model=model,
             ),
         ]
+    )
+    await session.flush()
+    session.add_all(
+        MessageArtifact(message_id=question.id, artifact_id=f.id) for f in files
     )
     await session.flush()

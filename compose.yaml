@@ -18,12 +18,32 @@ services:
       start_interval: 1s
       interval: 60s
 
+  # Attached files, in a bucket called bean. Browse it at http://localhost:9101 (bean / bean-local).
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    # MinIO no longer publishes its own images; this is the maintained build. A folder in /data is a bucket.
+    entrypoint: sh -c "mkdir -p /data/bean && exec minio server /data --console-address :9001"
+    environment:
+      MINIO_ROOT_USER: bean
+      MINIO_ROOT_PASSWORD: bean-local
+    ports: ["127.0.0.1:9100:9000", "127.0.0.1:9101:9001"]
+    volumes: ["minio-data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
+
   backend:
     # The Dockerfile's first stage: Python and uv. The code is mounted, so edits reload.
     build: { context: backend, target: build }
     command: uv run --frozen uvicorn bean_ai_backend.main:app --app-dir src --reload --reload-dir src --host 0.0.0.0
     environment:
       DATABASE_URL: postgresql://bean:bean@postgres:5432/bean
+      STORAGE_URL: http://minio:9000
+      STORAGE_ACCESS_KEY_ID: bean
+      STORAGE_SECRET_ACCESS_KEY: bean-local
+      STORAGE_BUCKET: bean
       UV_PROJECT_ENVIRONMENT: /venv
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
@@ -33,6 +53,7 @@ services:
       - backend-venv:/venv
     depends_on:
       postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
       # Often while starting (the first start installs the dependencies), then rarely, to keep the log quiet.
@@ -65,5 +86,6 @@ services:
 
 volumes:
   postgres-data:
+  minio-data:
   backend-venv:
   frontend-modules:

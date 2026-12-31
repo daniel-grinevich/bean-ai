@@ -90,6 +90,7 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORGEJO_TOKEN", "")
     monkeypatch.setenv("FORGEJO_PERMS_TOKEN", "")
     monkeypatch.setenv("VLLM_URL", "")
+    monkeypatch.setenv("STORAGE_URL", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()

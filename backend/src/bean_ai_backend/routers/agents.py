@@ -2,7 +2,9 @@ from fastapi import APIRouter
 
 from ..agents.factory import is_available
 from ..core.config import agents, model_registry
+from ..core.connections import ConnectionsDep
 from ..schemas.agents import AgentInfo, AgentList, ModelInfo, ModelList
+from ..services.chat.local_models import gpus
 
 router = APIRouter()
 
@@ -22,7 +24,8 @@ async def list_agents() -> AgentList:
 
 
 @router.get("/models")
-async def list_models() -> ModelList:
+async def list_models(connections: ConnectionsDep) -> ModelList:
+    running = (await gpus(connections.vllm)).running
     return ModelList(
         default=model_registry.default,
         models=[
@@ -30,7 +33,9 @@ async def list_models() -> ModelList:
                 id=m.id,
                 label=m.label,
                 provider=m.provider,
-                available=is_available(m),
+                available=(
+                    m.id == running if m.provider == "vllm" else is_available(m)
+                ),
             )
             for m in model_registry.enabled()
         ],

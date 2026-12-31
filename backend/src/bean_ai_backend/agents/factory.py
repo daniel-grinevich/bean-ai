@@ -17,7 +17,7 @@ from .deps import AgentDeps
 from .errors import AgentUnavailable
 from .llms import KEY_ENV_VARS, ModelEntry
 from .registry import load_instructions
-from .tools import CAPABILITY_TYPES
+from .tools import CAPABILITY_TYPES, EVERY_AGENT
 
 # Checked at import, so a misspelled capability or an agent without instructions stops the server
 # at startup.
@@ -90,5 +90,6 @@ def get_agent(agent_id: str, model_id: str) -> Agent[AgentDeps, str]:
         instructions=INSTRUCTIONS[agent_id],
         deps_type=AgentDeps,
         custom_capability_types=CAPABILITY_TYPES,
+        capabilities=EVERY_AGENT,
     )
     return cast(Agent[AgentDeps, str], agent)

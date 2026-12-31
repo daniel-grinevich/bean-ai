@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import httpx
 import psycopg
 import pytest
+from conftest import BOB
 from fastapi.testclient import TestClient
 from psycopg import errors
 from pydantic_ai.exceptions import ModelHTTPError
@@ -12,12 +13,12 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+from vllm_fake import FakeSwitcher, vllm_running
 
 from bean_ai_backend.agents.factory import get_agent
 from bean_ai_backend.core.config import agents, settings
 from bean_ai_backend.core.connections import Connections
 from bean_ai_backend.core.database import Sessions, make_sessions, open_engine
-from bean_ai_backend.lib.vllm import VllmClient
 from bean_ai_backend.models.gpu_lock import GpuLock
 from bean_ai_backend.models.user import User
 from bean_ai_backend.services import users as user_service
@@ -27,20 +28,10 @@ from bean_ai_backend.services.chat.model_lock import (
     claim,
     get_or_lock_model,
     locked_gpu_row,
+    switch_model,
 )
 
 LOCAL = "qwen3-14b-abliterated"
-
-
-def vllm_running(model: str | None) -> VllmClient:
-    """A client for a pretend vLLM. None: it's down."""
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        if model is None:
-            raise httpx.ConnectError("refused")
-        return httpx.Response(200, json={"data": [{"id": model}]})
-
-    return VllmClient("http://vllm.test", transport=httpx.MockTransport(answer))
 
 
 @pytest.fixture
@@ -181,7 +172,9 @@ def test_a_refused_chat_is_a_409_and_saves_nothing(
             " update gpu_lock set holder_id = bob.id, model_id = 'other',"
             " last_activity_at = now() from bob"
         )
-    client.app.state.connections = Connections(forgejo=None, vllm=vllm_running(LOCAL))
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=vllm_running(LOCAL), storage=None
+    )
     res = client.post("/api/chat", json={"message": "hi", "model": LOCAL})
     assert res.status_code == 409
     assert "bob@example.com is using the GPUs with other" in res.json()["detail"]
@@ -237,7 +230,9 @@ def test_a_404_from_vllm_mid_chat_clears_the_row(
         yield ""
 
     monkeypatch.setattr(settings, "vllm_url", "http://vllm.test")
-    client.app.state.connections = Connections(forgejo=None, vllm=vllm_running(LOCAL))
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=vllm_running(LOCAL), storage=None
+    )
     with get_agent(agents.default, LOCAL).override(
         model=FunctionModel(stream_function=gone)
     ):
@@ -246,3 +241,114 @@ def test_a_404_from_vllm_mid_chat_clears_the_row(
     with psycopg.connect(database_url) as c:
         row = c.execute("select holder_id, model_id from gpu_lock").fetchone()
     assert row == (None, None)
+
+
+def test_take_see_and_release_the_lock(client: TestClient, database_url: str) -> None:
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=vllm_running(LOCAL), storage=None
+    )
+    free = {
+        "online": True,
+        "model_id": LOCAL,
+        "holder": None,
+        "seconds_left": None,
+        "switching": None,
+        "switchable": [],
+    }
+    assert client.get("/api/gpu-lock").json() == free
+
+    mine = client.post("/api/gpu-lock").json()
+    assert mine["holder"] == {"name": "alice@example.com", "is_you": True}
+    assert 1795 <= mine["seconds_left"] <= 1800
+
+    # Bob sees who has it, can't take it, and can't release it for her.
+    seen = client.get("/api/gpu-lock", headers=BOB).json()
+    assert seen["holder"] == {"name": "alice@example.com", "is_you": False}
+    refused = client.post("/api/gpu-lock", headers=BOB)
+    assert refused.status_code == 409
+    assert "alice@example.com has the GPUs" in refused.json()["detail"]
+    assert client.delete("/api/gpu-lock", headers=BOB).json()["holder"] is not None
+
+    # Once she is idle for 30 minutes it reads as free.
+    with psycopg.connect(database_url) as c:
+        c.execute("update gpu_lock set last_activity_at = now() - interval '30 min'")
+    assert client.get("/api/gpu-lock").json() == free
+    assert client.post("/api/gpu-lock", headers=BOB).json()["holder"]["is_you"]
+    assert client.delete("/api/gpu-lock", headers=BOB).json() == free
+
+
+def test_there_is_no_lock_to_take_when_vllm_is_down(client: TestClient) -> None:
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=vllm_running(None), storage=None
+    )
+    assert client.get("/api/gpu-lock").json()["online"] is False
+    assert client.post("/api/gpu-lock").status_code == 503
+
+
+CODER = "qwen3-coder-30b"
+
+
+def test_switching_models(client: TestClient) -> None:
+    gpus = FakeSwitcher(LOCAL, CODER)
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=gpus.client(), storage=None
+    )
+
+    def switch(model: str, headers: dict[str, str] | None = None) -> httpx.Response:
+        body = {"model_id": model}
+        return client.post("/api/gpu-lock/switch", json=body, headers=headers)
+
+    def chat(model: str) -> httpx.Response:
+        return client.post("/api/chat", json={"message": "hi", "model": model})
+
+    # A model that isn't loaded is refused, and asking for it doesn't switch.
+    assert "isn't loaded" in chat(CODER).json()["detail"]
+    assert client.get("/api/gpu-lock").json()["holder"] is None
+
+    # Switching takes the lock. Until it's done, both local models are refused.
+    res = switch(CODER)
+    assert res.status_code == 202
+    assert res.json()["holder"]["is_you"]
+    assert res.json()["switching"] == {"model_id": CODER, "seconds_left": 70}
+    for model in (LOCAL, CODER):
+        refused = chat(model)
+        assert refused.status_code == 503
+        assert "loading Qwen3 Coder" in refused.json()["detail"]
+    assert switch(LOCAL).status_code == 503
+
+    # Slower than the estimate: the countdown stops at zero.
+    gpus.seconds = 500
+    assert client.get("/api/gpu-lock").json()["switching"]["seconds_left"] == 0
+
+    gpus.finish(CODER)
+    done = client.get("/api/gpu-lock").json()
+    assert (done["model_id"], done["switching"]) == (CODER, None)
+    assert switch(LOCAL, BOB).status_code == 409
+    assert gpus.loading is None
+
+
+def test_only_known_models_can_be_switched_to(client: TestClient) -> None:
+    client.app.state.connections = Connections(
+        forgejo=None, vllm=FakeSwitcher(LOCAL).client(), storage=None
+    )
+    for model in (CODER, "claude-sonnet-5", "nonsense"):
+        res = client.post("/api/gpu-lock/switch", json={"model_id": model})
+        assert res.status_code == 503
+        assert "can't switch to" in res.json()["detail"]
+    assert client.get("/api/gpu-lock").json()["holder"] is None
+
+
+@pytest.mark.anyio
+async def test_a_switch_that_went_back_leaves_the_old_model_usable(
+    sessions, people
+) -> None:
+    alice, bob = people
+    gpus = FakeSwitcher(LOCAL, CODER)
+    async with gpus.client() as vllm:
+        await switch_model(sessions, vllm, alice.id, CODER)
+        assert (await current(sessions)).model_id == CODER
+        gpus.finish(LOCAL)
+        # Bob is a guest; the row still says coder until someone chats.
+        assert await get_or_lock_model(sessions, vllm, bob.id, LOCAL) == LOCAL
+    lock = await current(sessions)
+    assert (lock.holder_id, lock.model_id) == (alice.id, LOCAL)

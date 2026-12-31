@@ -52,8 +52,11 @@ def setup_tracing(app: FastAPI) -> TracerProvider | None:
         return None
     provider = build_tracer_provider(endpoint, settings.phoenix_api_key)
     # Prompts, instructions, outputs and tool data are recorded: the collector is self-hosted.
+    # Not attached images and PDFs: they would be copied into every trace of the chat.
     Agent.instrument_all(
-        InstrumentationSettings(tracer_provider=provider, include_content=True)
+        InstrumentationSettings(
+            tracer_provider=provider, include_content=True, include_binary_content=False
+        )
     )
     FastAPIInstrumentor.instrument_app(
         app,

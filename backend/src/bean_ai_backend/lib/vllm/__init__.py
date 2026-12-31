@@ -1,3 +1,9 @@
-from .client import ModelNotLoaded, VllmClient, VllmError, VllmUnreachable
+from .client import ModelNotLoaded, ServerStatus, VllmClient, VllmError, VllmUnreachable
 
-__all__ = ["ModelNotLoaded", "VllmClient", "VllmError", "VllmUnreachable"]
+__all__ = [
+    "ModelNotLoaded",
+    "ServerStatus",
+    "VllmClient",
+    "VllmError",
+    "VllmUnreachable",
+]

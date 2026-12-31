@@ -39,6 +39,7 @@ def test_bundled_file_is_valid() -> None:
         "deepseek/deepseek-v4.1-flash-1017",
         "z-ai/glm-5.3",
         "qwen3-14b-abliterated",
+        "qwen3-coder-30b",
     ]
 
 

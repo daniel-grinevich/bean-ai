@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Response
 
 from ..core.auth import CurrentUserDep
 from ..core.database import SessionsDep
+from ..schemas.attachments import Attachment
 from ..schemas.conversations import ChatMessage, ConversationDetail, ConversationSummary
 from ..services.chat import conversations as service
 from ..services.chat.conversations import ConversationNotFound
@@ -40,7 +41,13 @@ async def get_conversation(
                 status_code=404, detail="Conversation not found"
             ) from None
     messages = [
-        ChatMessage(role=m.role, content=m.content, model=m.model) for m in c.messages
+        ChatMessage(
+            role=m.role,
+            content=m.content,
+            model=m.model,
+            attachments=[Attachment.model_validate(a) for a in m.artifacts],
+        )
+        for m in c.messages
     ]
     return ConversationDetail(
         id=c.id, title=c.title, updated_at=c.updated_at, messages=messages
