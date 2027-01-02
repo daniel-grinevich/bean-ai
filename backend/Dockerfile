@@ -20,6 +20,8 @@ RUN groupadd --system --gid 10001 bean && useradd --system --uid 10001 --gid bea
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY models.yaml ./
+# Read from the working directory at startup (lib/plugins/constants.py PLUGINS_DIR).
+COPY plugins ./plugins
 # Migrations run at startup from the working directory (core/constants.py ALEMBIC_INI).
 COPY alembic.ini ./
 COPY alembic ./alembic

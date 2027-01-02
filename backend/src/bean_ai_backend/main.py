@@ -27,6 +27,7 @@ from .routers import (
     memories,
     users,
 )
+from .services.access.connections import NewConnection, ensure_connections
 
 setup_logging(settings.environment)
 logger = logging.getLogger(__name__)
@@ -44,7 +45,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         open_connections() as connections,
     ):
         await migrate(engine)
-        app.state.sessions = make_sessions(engine)
+        sessions = app.state.sessions = make_sessions(engine)
+        # So admins can grant them. Nobody has a new one until then.
+        async with sessions.begin() as session:
+            await ensure_connections(
+                session,
+                [
+                    NewConnection(m.name, m.description, "tools", m.type, m.auth)
+                    for m in connections.plugins.manifests()
+                ],
+            )
         app.state.connections = connections
         # A full garbage collection stops everything, and most of what it checks is code loaded at
         # startup. Frozen objects are skipped.

@@ -99,7 +99,12 @@ class IdTokenChecker:
             # The type only: a validation error's text has the claims in it.
             raise BadToken(type(e).__name__) from e
         # Zitadel puts every app of the project in `aud`, so `aud` alone would let a login for a
-        # neighbouring app in.
+        # neighbouring app in. Without `azp`, bean has to be the only one in `aud`.
+        if checked.azp is None and claims["aud"] not in (
+            self._audience,
+            [self._audience],
+        ):
+            raise BadToken("made for several apps, without saying which")
         if checked.azp is not None and checked.azp != self._audience:
             raise BadToken("made for another app")
         return checked

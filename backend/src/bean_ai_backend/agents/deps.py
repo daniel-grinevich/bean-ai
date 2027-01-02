@@ -10,6 +10,7 @@ from ..core.database import Sessions, SessionsDep
 from ..lib.code_repos import RepoSource
 from ..lib.forgejo import Forgejo
 from ..lib.grinder import GrinderClient
+from ..lib.plugins import Plugins
 from ..lib.storage import StorageClient
 from ..models.user import User
 from ..services.access.access import Level
@@ -34,6 +35,8 @@ class AgentDeps:
     storage: StorageClient | None = None
     # None when GRINDER_URL or GRINDER_API_KEY isn't set; then earlier chats are searched by words.
     grinder: GrinderClient | None = None
+    # Every plugin this server has. What this person may use of them is in `allowed`.
+    plugins: Plugins = field(default_factory=Plugins)
     # The chat this run is in, set by the turn.
     conversation_id: UUID | None = None
     # The connections this person has, by name, set by the turn. Anything not in here doesn't exist
@@ -52,6 +55,7 @@ def get_agent_deps(
         forgejo=connections.forgejo,
         storage=connections.storage,
         grinder=connections.grinder,
+        plugins=connections.plugins,
     )
 
 

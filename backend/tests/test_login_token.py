@@ -120,6 +120,7 @@ def hs256(claims: dict, secret: bytes) -> str:
         {"iss": "https://evil.test"},
         {"aud": ["another-app"]},
         {"azp": "another-app"},
+        {"azp": None, "aud": ["bean-client", "another-app"]},
         {"exp": int(time.time()) - 3600},
         {"exp": None},
         {"sub": None},

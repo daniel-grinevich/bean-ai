@@ -1,0 +1,47 @@
+name: forgejo
+description: Code repositories, with their files, commits, issues and pull requests
+type: openapi
+url: ${FORGEJO_URL}
+# bean-bot's token. It can read more than one person may, so only `control` on this plugin works
+# until people can connect their own login (services/plugins/use.py).
+auth: shared
+token: FORGEJO_TOKEN
+token_type: token
+api_list: /swagger.v1.json
+# All of these only read. Left out on purpose: anything with keys, tokens, secrets, variables,
+# webhooks or people's settings, and downloads that aren't text.
+read_actions:
+  # Finding a repository
+  - repoSearch
+  - repoGet
+  - orgListRepos
+  - repoGetLanguages
+  # Code
+  - GetTree
+  - repoGetContentsList
+  - repoGetRawFile
+  - repoListBranches
+  - repoListTags
+  - repoGetAllCommits
+  - repoGetSingleCommit
+  - repoDownloadCommitDiffOrPatch
+  - repoCompareDiff
+  - repoGetCombinedStatusByRef
+  # Issues
+  - issueSearchIssues
+  - issueListIssues
+  - issueGetIssue
+  - issueGetComments
+  - issueListLabels
+  - issueGetMilestonesList
+  # Pull requests
+  - repoListPullRequests
+  - repoGetPullRequest
+  - repoDownloadPullDiffOrPatch
+  - repoGetPullRequestFiles
+  - repoGetPullRequestCommits
+  - repoListPullReviews
+  - repoGetPullReviewComments
+  # Releases
+  - repoListReleases
+  - repoGetLatestRelease
