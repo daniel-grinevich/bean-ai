@@ -16,3 +16,7 @@ SECRET_WORDS = re.compile(
 )
 # The reply is already on screen while this runs, but the next message has to wait for it.
 LEARN_TIMEOUT_SECONDS = 10
+# One person's facts are about 500 tokens, but the local model may be busy with chats.
+TIDY_TIMEOUT_SECONDS = 120
+# Both the schedule's id and the start of each run's workflow id.
+TIDY_JOB_ID = "tidy-memories"
