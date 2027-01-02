@@ -25,10 +25,16 @@ Open http://localhost:5173. This runs Postgres, the backend (:8000) and the fron
 installed packages). The backend migrates its database with Alembic at start and won't start without it (see
 [Database migrations](#database-migrations)).
 
+**Background jobs** are off unless you ask for them: `COMPOSE_PROFILES=jobs docker compose up` also starts Temporal
+(its page is http://localhost:8233) and the worker. See [Background jobs](#background-jobs).
+
 **Login.** In staging and production oauth2-proxy logs you in and sends `X-Forwarded-User` (Zitadel `sub`) and
 `X-Forwarded-Email`; the backend answers 401 to every route but `/api/health` without them. Locally the Vite dev
 proxy sends them from `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` (set in `compose.yaml`). With curl, pass them yourself:
 `curl -H 'X-Forwarded-User: local-dev' -H 'X-Forwarded-Email: dev@localhost' localhost:8000/api/me`.
+With `OIDC_ISSUER` and `OIDC_AUDIENCE` set, the backend also requires Zitadel's signed ID token in
+`Authorization: Bearer` and refuses headers that don't match it. Admins (`ADMIN_ZITADEL_IDS`, or made one by another
+admin) manage who can use what at `/admin`.
 
 Use other ports with env vars, e.g. backend on 8010 and UI on 5197:
 
@@ -82,6 +88,11 @@ docker run -d --network bean -p 8080:80 ghcr.io/daniel-grinevich/bean-ai-fronten
 | `PHOENIX_URL`       | backend  | (unset)                     | Phoenix's base URL, for the prompt sync.                    |
 | `PHOENIX_API_KEY`   | backend  | (unset)                     | Sent as `Authorization: Bearer`; needed when Phoenix has auth on. |
 | `ENVIRONMENT`       | backend  | `local`                     | `local`, `staging` or `production`; tags every trace and names the prompt tag. |
+| `ADMIN_ZITADEL_IDS` | backend  | `[]`                        | JSON list of Zitadel ids that are always admins.            |
+| `OIDC_ISSUER` / `OIDC_AUDIENCE` | backend | (unset)          | Check the login token: Zitadel's URL and oauth2-proxy's client id. Set both or neither. |
+| `TIMEZONE`          | backend  | `UTC`                       | Where the users are: what "until Friday" means, and when nightly jobs run. |
+| `TEMPORAL_ADDRESS`  | backend  | (unset)                     | Temporal's `host:port`. Unset: no background jobs, one startup warning. |
+| `TEMPORAL_NAMESPACE` / `TEMPORAL_TASK_QUEUE` | backend | `bean` | The namespace has to exist.                              |
 | `VITE_API_TARGET`   | frontend | `http://localhost:8000`     | Dev proxy target for `/api`.                                |
 | `VITE_PORT`         | frontend | `5173`                      | Dev server port.                                            |
 | `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` | frontend | (unset) | Dev proxy only: the login headers it sends. Unset: 401s. |
@@ -104,8 +115,30 @@ ConfigMap over `/app/models.yaml` (or point `MODELS_FILE` at it); no rebuild nee
 | `z-ai/glm-5.3`                      | GLM 5.3         | openrouter |
 
 Each entry has `id`, `label`, `provider` (`anthropic` | `openrouter`), `model` (the provider's model name),
+`context_tokens` (what the prompt and the reply may take together; long chats are summarized to fit, and a model
+without it gets 24,576),
 `enabled` (default `true`) and `settings` (Pydantic AI model settings, e.g. `{max_tokens: 8192}`). The UI's model
 picker (under the composer) lists them, greying out ones whose key isn't set.
+
+### Plugins (`backend/plugins/`)
+
+A plugin connects bean to one service. It's a folder with two files: `plugin.yaml` and `SKILL.md` (how to use the
+service well, which the model reads first). Every agent reaches all of them through three tools: `load_skill`,
+`find_actions` and `call`.
+
+| `plugin.yaml`  | Notes                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `name`         | Same as the folder, and as the connection people are granted.                             |
+| `description`  | One short line. It's in the prompt of everyone who has the plugin.                        |
+| `type`         | `openapi`: the service has an OpenAPI 3 or Swagger 2 list.                                |
+| `url`          | A setting and an optional path, like `${FORGEJO_URL}/git`. Never the address itself.       |
+| `auth`         | `none`, `shared` (bean's own login, for people with `control` only) or `per_user` (can't be used yet). |
+| `token`, `token_type` | With `shared`: the setting that holds the token, and `Bearer` (default) or `token`. |
+| `api_list`     | Where the list is. Default `/openapi.json`.                                               |
+| `read_actions` | The only actions that run. Check each one yourself: the service's word doesn't count.     |
+
+A broken plugin stops the server with a message that names it. A missing setting only makes that plugin unavailable,
+with a warning at startup. Someone who doesn't have a plugin gets the same answers as if it didn't exist.
 
 ### Tracing
 
@@ -159,6 +192,18 @@ PHOENIX_URL=http://localhost:6006 uv run python -m bean_ai_backend.agents.prompt
 The sync fails closed: if any agent can't be synced it logs which and why, and exits 1. A version improved in the
 playground goes back into the `.md` file by hand, through review like any other change.
 
+## Background jobs
+
+`python -m bean_ai_backend.worker` runs them, from the same image as the server. It needs `TEMPORAL_ADDRESS`,
+`DATABASE_URL` and `VLLM_URL`, makes its own schedules in Temporal when it starts, and needs no port.
+
+**`tidy-memories`**, every night at 03:30 (`TIMEZONE`): for each person with new facts, the local model suggests which
+facts say the same or are out of date, and code checks the answer before anything changes. The replaced facts are kept
+as history, and the Memory page can undo a merge. It only uses the local model that is running; otherwise it
+skips, and the run shows as failed in Temporal with the reason. Temporal gets ids and counts, never text.
+
+To run it now: `docker compose exec temporal temporal schedule trigger --schedule-id tidy-memories --namespace bean`.
+
 ## Database migrations
 
 The schema is defined twice and the tests keep the two equal: the ORM models (`backend/src/bean_ai_backend/models/`)
@@ -207,6 +252,7 @@ stopped mid-stream isn't remembered.
 *does* goes in `services/<feature>/`, what bean *talks to* goes in `lib/<system>/`.
 
 ```
+worker.py           the other process: runs the background jobs (Temporal)
 main.py             creates the app, CORS, includes the routers, sets up tracing; nothing else
 core/               what every layer shares
   config.py         settings from env vars / backend/.env, and the loaded model and agent registries
@@ -229,13 +275,21 @@ services/           bean's own logic and rules
   chat/             chatting with an agent
     turns.py        runs a turn: picks the agent, streams deltas, records the completed turn
     conversations.py  conversations in Postgres, per user (Pydantic AI history + display messages)
+  memory/           what bean remembers about people
+    memories.py     read, save, forget, undo
+    history.py      the earlier wordings of a fact
+    learning.py     finds facts in a message, after the reply
+    tidying.py      merges facts at night; tidy_workflow.py and tidy_activities.py run it
   apps/             everything behind Senior Dev Daniel's app tools
     catalog.py      the app platform's catalog contract: name rules, templates, entry JSON
     requests.py     who asked for which app (the catalog PR), recorded by tools
     pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
+  plugins/          what one person can do with the plugins: who may use which, search, answer size
 lib/                connections to outside systems; knows nothing about bean's rules
+  temporal/         connects to Temporal, keeps schedules, keeps people's text out of its errors
   vllm/             the client that controls the vLLM server
   forgejo/          Forgejo API client and the live permission checks
+  plugins/          loads backend/plugins/; a Source per kind of service (OpenApiSource)
   code_repos/       repositories agents read, behind one RepoSource protocol
     base.py         RepoSource, RepoError, repo_path() (the path rules every source applies)
     local.py        LocalRepoSource: a checkout on this machine
@@ -252,6 +306,7 @@ agents/             models, agents and their capabilities
   tools/            our capabilities; CAPABILITY_TYPES in __init__.py lists the ones agents.yaml can name
     engineering.py  RepoFiles: the read_repo_file tool over the run's repository (deps.repo)
     apps.py         AppPlatform: Senior Dev Daniel's app tools
+    plugins.py      load_skill, find_actions and call, for every agent
 ```
 
 `lib/` never imports from the other folders, and only `main.py` imports `routers/`.

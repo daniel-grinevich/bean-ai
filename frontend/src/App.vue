@@ -18,6 +18,8 @@ useThemeClass()
 
 // Global shortcuts. Enter/Shift+Enter live on the composer; ⌘B (toggle sidebar) is SidebarProvider's.
 useHotkey('Mod+K', () => (ui.searchOpen = !ui.searchOpen))
+// Not ⌘N: browsers keep that one for a new window.
+useHotkey('Mod+Shift+O', () => newChat())
 useHotkey('/', focusComposer)
 useHotkey(
   'Escape',

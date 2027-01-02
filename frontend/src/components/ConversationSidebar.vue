@@ -1,23 +1,15 @@
 <script setup lang="ts">
-import { Ellipsis, Search, SquarePen, Trash2 } from '@lucide/vue'
-import { ref, watch } from 'vue'
+import { Ellipsis, MessageSquare, Search, Trash2 } from '@lucide/vue'
+import { shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AccountMenu from '@/components/AccountMenu.vue'
 import BeanMark from '@/components/BeanMark.vue'
 import SidebarToggle from '@/components/SidebarToggle.vue'
 import AsyncState from '@/components/shared/AsyncState.vue'
+import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
+import IconButton from '@/components/shared/IconButton.vue'
 import ListSkeleton from '@/components/shared/skeletons/ListSkeleton.vue'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -25,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Kbd } from '@/components/ui/kbd'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import {
   Sidebar,
   SidebarContent,
@@ -69,19 +61,7 @@ function openSearch() {
   ui.searchOpen = true
 }
 
-// The dialog's open state is kept apart from the conversation it asks about: AlertDialogAction
-// closes the dialog before its own click handler runs, so clearing the target on close would make
-// "Delete" do nothing.
-const pendingDelete = ref<ConversationSummary | null>(null)
-const confirmOpen = ref(false)
-function askDelete(conversation: ConversationSummary) {
-  pendingDelete.value = conversation
-  confirmOpen.value = true
-}
-function confirmDelete() {
-  if (pendingDelete.value) remove.mutate(pendingDelete.value.id)
-  confirmOpen.value = false
-}
+const pendingDelete = shallowRef<ConversationSummary | null>(null)
 </script>
 
 <template>
@@ -96,18 +76,27 @@ function confirmDelete() {
           <BeanMark class="size-6 neon text-primary" />
           bean
         </RouterLink>
-        <SidebarToggle />
+        <div class="flex items-center gap-1">
+          <IconButton
+            label="Search chats"
+            class="bg-sidebar-accent text-sidebar-accent-foreground"
+            @click="openSearch"
+          >
+            <Search />
+            <template #tooltip> Search chats <Kbd v-if="!isMobile" class="ml-1">⌘K</Kbd> </template>
+          </IconButton>
+          <SidebarToggle />
+        </div>
       </div>
       <Button
-        variant="outline"
-        class="h-9 justify-start bg-card dark:bg-card"
+        variant="ghost"
+        class="h-10 justify-start gap-3 bg-sidebar-accent px-3 text-sidebar-accent-foreground"
         @click="emit('newChat')"
       >
-        <SquarePen /> New chat
-      </Button>
-      <Button variant="ghost" class="-mt-2 h-9 justify-start" @click="openSearch">
-        <Search /> Search chats
-        <Kbd v-if="!isMobile" class="ml-auto">⌘K</Kbd>
+        <MessageSquare /> New chat
+        <KbdGroup v-if="!isMobile" class="ml-auto">
+          <Kbd v-for="key in ['⌘', '⇧', 'O']" :key="key" class="bg-foreground/8">{{ key }}</Kbd>
+        </KbdGroup>
       </Button>
     </SidebarHeader>
     <SidebarContent class="gap-4 px-1">
@@ -157,7 +146,7 @@ function confirmDelete() {
                         </SidebarMenuAction>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem variant="destructive" @select="askDelete(c)">
+                        <DropdownMenuItem variant="destructive" @select="pendingDelete = c">
                           <Trash2 /> Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -172,19 +161,14 @@ function confirmDelete() {
     </SidebarContent>
     <AccountMenu />
 
-    <AlertDialog v-model:open="confirmOpen">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
-          <AlertDialogDescription>
-            “{{ pendingDelete?.title }}” will be removed for good.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" @click="confirmDelete">Delete</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      v-model="pendingDelete"
+      confirm-label="Delete"
+      confirm-variant="destructive"
+      @confirm="remove.mutate($event.id)"
+    >
+      <template #title>Delete this conversation?</template>
+      <template #default="{ target }">“{{ target.title }}” will be removed for good.</template>
+    </ConfirmDialog>
   </Sidebar>
 </template>

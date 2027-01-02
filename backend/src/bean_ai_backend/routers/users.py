@@ -10,4 +10,8 @@ router = APIRouter()
 # X-Forwarded-User doesn't get through oauth2-proxy.
 @router.get("/me")
 async def me(user: CurrentUserDep) -> Me:
-    return Me(email=user.email, forgejo_username=user.forgejo_username)
+    return Me(
+        email=user.email,
+        forgejo_username=user.forgejo_username,
+        is_admin=user.is_admin,
+    )

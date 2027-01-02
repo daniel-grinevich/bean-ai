@@ -59,6 +59,7 @@ from ...services.apps.catalog import (
 )
 from ..deps import AgentDeps
 from ..errors import AgentUnavailable
+from .constants import REFETCHABLE
 from .engineering import MAX_BYTES, file_text
 
 logger = logging.getLogger(__name__)
@@ -315,26 +316,32 @@ async def search_files(
     return "\n".join(lines)
 
 
-@app_tools.tool
+@app_tools.tool(metadata=REFETCHABLE)
 @refusing
 async def read_file(
-    ctx: RunContext[AgentDeps], repo: str, path: str, ref: str = "main"
+    ctx: RunContext[AgentDeps],
+    repo: str,
+    path: str,
+    ref: str = "main",
+    start_line: int = 1,
 ) -> str:
     """Read a UTF-8 text file from an app repo.
 
-    Output over 100 KB is cut off, with a note at the end saying so.
+    A long file comes in parts, with a note at the end saying where to go on: read all of them before
+    you change the file. Nothing after the first 100 KB can be read.
 
     Args:
         repo: Repo name in the `apps` org, e.g. `coffee-timer`.
         path: File path relative to the repo root, e.g. `deploy/app.yaml` or `AGENTS.md`.
         ref: Branch to read, e.g. `main` or a `bean/...` branch you opened.
+        start_line: The first line to read, to go on in a long file.
     """
     source, _ = await _source(ctx, repo, ref)
     try:
         file = await source.read_file(path, MAX_BYTES)
     except RepoError as e:
         raise ModelRetry(str(e)) from None
-    return file_text(file, path)
+    return file_text(file, path, start_line, ctx.deps.thread.budget.result_chars)
 
 
 # --- writing --------------------------------------------------------------------------------

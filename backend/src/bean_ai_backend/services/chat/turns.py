@@ -1,9 +1,10 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from uuid import UUID
 
 from pydantic_ai import AgentRunResultEvent
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelContextWindowExceededError, ModelHTTPError
 from pydantic_ai.messages import (
     AgentStreamEvent,
     ModelMessage,
@@ -15,8 +16,9 @@ from pydantic_ai.messages import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...agents.deps import AgentDeps
-from ...agents.errors import AgentUnavailable
+from ...agents.errors import AgentUnavailable, PromptTooLong
 from ...agents.factory import build_model, get_agent
+from ...agents.llms import ModelEntry
 from ...core.config import model_registry
 from ...lib.storage import StorageError
 from ...models.artifact import Artifact
@@ -33,8 +35,14 @@ from ...schemas.chat_events import (
 from ..access import access
 from ..memory.learning import learn
 from . import conversations as conversation_service
+from . import thread as thread_service
+from .budget import Budget
+from .excerpts import Excerpt, find
 from .files import with_bytes, with_files, without_bytes
 from .model_lock import forget_model
+from .summaries import summarize
+from .thread import Thread
+from .tokens import last_measured
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +86,36 @@ class ReplyText:
         return new
 
 
+async def _open_thread(
+    deps: AgentDeps, conv: Conversation, entry: ModelEntry, message: str
+) -> Thread:
+    """What the model sees of the chat so far. Fails closed: without it, the turn stops instead of
+    answering as if the chat were new. Raises StorageError."""
+    async with deps.sessions.begin() as session:
+        memory = await thread_service.load(session, deps.user.id, conv.id)
+    past = [
+        turn
+        # A new chat's messages aren't loaded, and it has none.
+        for turn in thread_service.place(
+            conv.model_history, conv.messages if conv.model_history else []
+        )
+        if turn.first > memory.covered
+    ]
+    for turn in past:
+        turn.messages = await with_bytes(
+            deps.sessions, deps.storage, conv.id, turn.messages, entry.provider
+        )
+    correction, _ = last_measured(conv.model_history)
+    excerpts: list[Excerpt] = []
+    if memory.summaries:
+        older = [m for m in conv.messages if m.position <= memory.covered]
+        # In a thread: a chat can be very long.
+        excerpts = await asyncio.to_thread(find, older, message)
+    return Thread(
+        Budget.for_model(entry), memory, past, excerpts, correction=correction
+    )
+
+
 # Runs one turn: start → delta… → (memory) → done, or error.
 # Holds no database session while the reply streams: it takes one only to save the turn.
 async def run_turn(
@@ -99,22 +137,33 @@ async def run_turn(
             deps.allowed = await access.work_out(session, deps.user.id)
         # Fails closed: a file that can't be read stops the turn, so the model never answers without it.
         prompt = await with_files(message, files, deps.storage, entry.provider)
-        past = await with_bytes(
-            deps.sessions, deps.storage, conv.id, conv.model_history, entry.provider
-        )
+        deps.thread = await _open_thread(deps, conv, entry, message)
         reply = ReplyText()
         history: list[ModelMessage] = []
         # Not run_stream: it takes the first text as the final answer, so a model that says
         # something before it calls a tool would stop there.
         async with agent.run_stream_events(
-            prompt, message_history=past, deps=deps
+            prompt, message_history=deps.thread.history(), deps=deps
         ) as events:
             async for event in events:
                 if isinstance(event, AgentRunResultEvent):
-                    history = without_bytes(event.result.all_messages())
+                    # Added to all that was there, not to the part that the model saw.
+                    history = [
+                        *conv.model_history,
+                        *without_bytes(event.result.new_messages()),
+                    ]
                     continue
                 if new := reply.add(event):
                     yield DeltaEvent(text=new)
+    except (PromptTooLong, ModelContextWindowExceededError):
+        # The second is the provider's own count, when our estimate was too low.
+        logger.warning("the prompt doesn't fit in %s", model_id)
+        entry = model_registry.get(model_id)
+        yield ErrorEvent(
+            message=f"This is too long for {entry.label if entry else model_id}. Send a shorter "
+            "message or fewer files, ask for less at once, or pick a model that can read more."
+        )
+        return
     except AgentUnavailable as e:
         yield ErrorEvent(message=str(e))
         return
@@ -180,4 +229,12 @@ async def run_turn(
     )
     if learned.saved or learned.problem:
         yield MemoryEvent(saved=learned.saved, problem=learned.problem)
+    await summarize(
+        deps.sessions,
+        deps.user.id,
+        conv.id,
+        build_model(entry),
+        entry.provider,
+        deps.thread.budget,
+    )
     yield DoneEvent()

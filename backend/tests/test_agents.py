@@ -162,6 +162,12 @@ def test_senior_dev_daniel_gets_the_app_tools(
         "write_memory",
         "forget_memory",
         "search_history",
+        "load_skill",
+        "find_actions",
+        "call",
+        "open_result",
+        "open_messages",
+        "update_note",
     ]
 
 
@@ -183,4 +189,10 @@ def test_bean_agent_has_only_the_shared_tools(
         "write_memory",
         "forget_memory",
         "search_history",
+        "load_skill",
+        "find_actions",
+        "call",
+        "open_result",
+        "open_messages",
+        "update_note",
     ]

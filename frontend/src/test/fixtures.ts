@@ -4,6 +4,7 @@ import type { Conversation } from '@/schemas/conversation'
 import type { GpuLock } from '@/schemas/gpuLock'
 import type { GpuStats } from '@/schemas/gpuStats'
 import type { Health } from '@/schemas/health'
+import type { Me } from '@/schemas/me'
 import type { ModelList } from '@/schemas/model'
 
 export const MODELS: ModelList = {
@@ -48,6 +49,8 @@ export const GPU_STATS: GpuStats = {
   ],
   tokens_per_second: 74.6,
 }
+
+export const ME: Me = { email: 'dev@localhost', forgejo_username: null, is_admin: false }
 
 export const HEALTH: Health = { status: 'ok', model: 'claude-sonnet-5' }
 

@@ -4,6 +4,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useScroll } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
+import { useFollowEnd } from '@/composables/useFollowEnd'
 import { useSky } from '@/composables/useSky'
 import type { UiMessage } from '@/lib/types'
 import ChatMessage from './ChatMessage.vue'
@@ -19,13 +20,24 @@ const emit = defineEmits<{ retry: [id: string] }>()
 
 const scrollEl = ref<HTMLElement | null>(null)
 
+// The message to jump to, by its id: the list can switch conversations while the hash stays the same.
+const jumpTarget = computed(() =>
+  props.jumpTo == null ? null : (props.messages[props.jumpTo] ?? null),
+)
+
+// A first guess; the real height is measured once the message renders.
+const estimateSize = (message?: UiMessage) => (message?.role === 'user' ? 64 : 160)
+
 // Only the messages in (and near) the viewport are mounted, so long conversations stay fast.
 const virtualizer = useVirtualizer(
   computed(() => ({
     count: props.messages.length,
     getScrollElement: () => scrollEl.value,
-    estimateSize: (i: number) => (props.messages[i]?.role === 'user' ? 64 : 160),
+    estimateSize: (i: number) => estimateSize(props.messages[i]),
     getItemKey: (i: number) => props.messages[i]?.id ?? i,
+    // Start near the end, rather than rendering the first messages only to scroll past them.
+    initialOffset: () =>
+      jumpTarget.value ? 0 : props.messages.reduce((sum, m) => sum + estimateSize(m), 0),
     overscan: 6,
     paddingStart: 32,
     scrollPaddingStart: 32,
@@ -44,65 +56,39 @@ function measure(el: unknown) {
   if (el instanceof Element) virtualizer.value.measureElement(el)
 }
 
-// Follow the reply while the user is at the bottom; stop following if they scroll up.
-const { arrivedState, y } = useScroll(scrollEl, { offset: { bottom: 80 } })
-const pinned = ref(true)
+const { following, away, toEnd, stop } = useFollowEnd(scrollEl, () =>
+  virtualizer.value.getTotalSize(),
+)
 
 // The stars behind the chat move as you scroll, and stretch the deeper you go. They hold still
 // while the list scrolls by itself to follow a reply.
 const { travel } = useSky()
+const { y } = useScroll(scrollEl)
 watch(y, (now, before) => {
-  if (!(props.streaming && pinned.value)) travel(now - before, now)
+  if (!(props.streaming && following.value)) travel(now - before, now)
 })
 onBeforeUnmount(() => travel(0, 0))
-watch(
-  () => arrivedState.bottom,
-  (atBottom) => (pinned.value = atBottom),
-)
 
-function scrollToBottom(behavior: ScrollBehavior = 'auto') {
-  const el = scrollEl.value
-  if (!el || !props.messages.length) return
-  virtualizer.value.scrollToIndex(props.messages.length - 1, { align: 'end' })
-  // Item sizes settle after measuring; finish with a native scroll to the true bottom.
-  requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior }))
-}
-
-// The message to jump to, by its id: the list can switch conversations while the hash stays the same.
-const jumpTarget = computed(() =>
-  props.jumpTo == null ? null : (props.messages[props.jumpTo] ?? null),
-)
 watch(
   () => jumpTarget.value?.id,
   async (id) => {
     if (!id || props.jumpTo == null) return
-    pinned.value = false
+    stop()
     await nextTick()
     virtualizer.value.scrollToIndex(props.jumpTo, { align: 'start' })
   },
   { immediate: true },
 )
 
-const lastContent = computed(() => props.messages.at(-1)?.content.length ?? 0)
+// A new turn starts at the end. So does another conversation, unless it opens at a message.
 watch(
-  () => props.messages.length,
-  async (n, old) => {
-    await nextTick()
-    // A new turn or a freshly opened conversation jumps to the bottom, unless it opens at a message.
-    if (n > (old ?? 0) && (old || !jumpTarget.value)) {
-      pinned.value = true
-      scrollToBottom()
-    }
+  () => ({ first: props.messages[0]?.id, count: props.messages.length }),
+  (now, old) => {
+    const switched = now.first !== old.first
+    if (switched ? !jumpTarget.value : now.count > old.count) toEnd()
   },
-  { immediate: true },
+  { flush: 'post' },
 )
-watch(lastContent, async () => {
-  if (!pinned.value) return
-  await nextTick()
-  scrollToBottom()
-})
-
-defineExpose({ scrollToBottom })
 </script>
 
 <template>
@@ -116,6 +102,7 @@ defineExpose({ scrollToBottom })
       aria-live="polite"
       :aria-busy="streaming"
       tabindex="0"
+      @keydown.end.exact="toEnd('smooth')"
     >
       <div
         class="relative mx-auto w-full max-w-[46rem] px-4"
@@ -142,12 +129,12 @@ defineExpose({ scrollToBottom })
       leave-active-class="transition"
     >
       <Button
-        v-if="!pinned"
+        v-if="away"
         size="icon"
         variant="outline"
         class="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full shadow-md"
         aria-label="Scroll to latest message"
-        @click="scrollToBottom('smooth')"
+        @click="toEnd('smooth')"
       >
         <ArrowDown />
       </Button>

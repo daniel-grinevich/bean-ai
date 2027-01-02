@@ -132,7 +132,7 @@ createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health')
     return json(res, 200, { status: 'ok', model: 'mock (no LLM)' })
   if (req.method === 'GET' && url.pathname === '/api/me')
-    return json(res, 200, { email: 'dev@localhost', forgejo_username: null })
+    return json(res, 200, { email: 'dev@localhost', forgejo_username: null, is_admin: false })
   if (req.method === 'GET' && url.pathname === '/api/models') return json(res, 200, modelList())
   if (url.pathname.startsWith('/api/gpu-lock')) {
     if (req.method === 'POST') lockedUntil = Date.now() + 30 * 60_000
@@ -178,9 +178,24 @@ createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/api/memories')
     return json(res, 200, {
-      user: [{ id: randomUUID(), content: 'The user is vegetarian.' }],
+      user: [
+        {
+          id: randomUUID(),
+          content: 'The user is vegan.',
+          ends_on: null,
+          earlier: ['The user is vegetarian.', 'The user is vegan now.'].map((content) => ({
+            content,
+            reason: 'outdated',
+            replaced_at: new Date().toISOString(),
+          })),
+        },
+        { id: randomUUID(), content: 'The user is in Lisbon.', ends_on: '2099-01-08', earlier: [] },
+      ],
       work: [{ id: randomUUID(), content: 'Tests in this project run with pytest.' }],
       declined: [],
+      expired: [
+        { id: randomUUID(), content: 'The user is in Porto.', ends_on: '2026-03-05', earlier: [] },
+      ],
     })
   if (url.pathname.startsWith('/api/memories/')) return json(res, 204)
   if (req.method === 'POST' && url.pathname === '/api/chat') {

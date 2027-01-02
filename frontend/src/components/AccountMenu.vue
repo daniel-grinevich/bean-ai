@@ -1,23 +1,19 @@
 <script setup lang="ts">
 // Who is logged in, at the foot of the side panel, with the settings behind it. The menu works
 // even when the account can't be loaded.
-import { Bookmark, ChevronsUpDown, Monitor, Moon, Settings, Sun } from '@lucide/vue'
+import { Bookmark, ChevronsUpDown, Settings, Users } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMe } from '@/composables/useMe'
 import type { Me } from '@/schemas/me'
-import { parseTheme, useUiStore } from '@/stores/ui'
+import { useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
 const router = useRouter()
@@ -57,17 +53,10 @@ const nameOf = (me: Me) => me.forgejo_username ?? me.email.split('@')[0] ?? me.e
       <ChevronsUpDown class="ml-auto size-4 shrink-0 text-white/80" aria-hidden="true" />
     </DropdownMenuTrigger>
     <DropdownMenuContent side="top" align="start" :side-offset="8" :align-offset="12" class="w-64">
-      <DropdownMenuLabel>Theme</DropdownMenuLabel>
-      <DropdownMenuRadioGroup
-        :model-value="ui.theme"
-        @update:model-value="(v) => (ui.theme = parseTheme(v) ?? ui.theme)"
-      >
-        <DropdownMenuRadioItem value="light"><Sun /> Light</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="dark"><Moon /> Dark</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="system"><Monitor /> System</DropdownMenuRadioItem>
-      </DropdownMenuRadioGroup>
-      <DropdownMenuSeparator />
       <DropdownMenuItem @select="router.push('/memory')"><Bookmark /> Memory</DropdownMenuItem>
+      <DropdownMenuItem v-if="account.data.value?.is_admin" @select="router.push('/admin')">
+        <Users /> Admin
+      </DropdownMenuItem>
       <DropdownMenuItem @select="ui.settingsOpen = true"><Settings /> Settings</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

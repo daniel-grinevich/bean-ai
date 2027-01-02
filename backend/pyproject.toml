@@ -19,10 +19,12 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pydantic-ai-slim[openrouter,anthropic]>=2.65.0",
     "pydantic-settings>=2.16.1",
+    "pyjwt[crypto]>=2.15.1",
     "pypdf>=7.4.2",
     "python-multipart>=0.0.37",
     "pyyaml>=6.0.3",
     "sqlalchemy[asyncio]>=2.1.10",
+    "temporalio>=1.38.0",
     "uvicorn[standard]>=0.54.0",
 ]
 

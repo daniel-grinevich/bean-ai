@@ -48,6 +48,18 @@ TABLES = [
     "personal_memories",
     "message_chunks",
     "agent_memories",
+    "groups",
+    "group_members",
+    "connections",
+    "user_grants",
+    "group_grants",
+    "access_changes",
+    "tool_results",
+    "chat_notes",
+    "chat_summaries",
+    "memory_ends",
+    "memory_replacements",
+    "memory_tidy_marks",
 ]
 ROWS = """
 insert into users (id, zitadel_sub, email, forgejo_username) values
@@ -76,6 +88,24 @@ insert into personal_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Likes tea.');
 insert into agent_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Tests run with pytest.');
+insert into connections (name, kind, type, auth) values ('forgejo', 'tools', 'openapi', 'per_user');
+insert into user_grants (user_id, connection_id, level)
+  select '00000000-0000-0000-0000-00000000a11c', id, 'use' from connections;
+insert into tool_results (conversation_id, number, tool, content, size) values
+  ('00000000-0000-0000-0000-0000000000c1', 1, 'list_files', 'a.py', 4);
+insert into chat_notes (conversation_id, content) values
+  ('00000000-0000-0000-0000-0000000000c1', 'Goal: coffee.');
+insert into chat_summaries (conversation_id, first_position, last_position, content, headline) values
+  ('00000000-0000-0000-0000-0000000000c1', 0, 1, 'They said hi.', 'Greetings');
+insert into personal_memories (id, user_id, content, status) values
+  ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000a11c', 'Is vegan.', 'kept'),
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-00000000a11c', 'Is vegan.', 'replaced');
+insert into memory_replacements (old_id, new_id, reason) values
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000e1', 'same');
+insert into memory_ends (memory_id, ends_on) values
+  ('00000000-0000-0000-0000-0000000000e1', '2027-01-08');
+insert into memory_tidy_marks (memory_id, mark) values
+  ('00000000-0000-0000-0000-0000000000e1', 'checked');
 """
 
 

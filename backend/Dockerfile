@@ -2,6 +2,7 @@
 # Bean AI backend: FastAPI + Pydantic AI on uvicorn, port 8000.
 # Runtime config comes from env vars: ANTHROPIC_API_KEY and/or OPEN_ROUTER_KEY, MODELS_FILE and AGENT_MODEL (optional).
 # The model list is /app/models.yaml; mount a ConfigMap over it (or point MODELS_FILE elsewhere) to change it.
+# The background jobs run from this image too, with the command `python -m bean_ai_backend.worker`.
 # The agent list ships inside the package (agents/agents.yaml), so changing it means a new image.
 
 FROM python:3.13-slim AS build
@@ -20,6 +21,8 @@ RUN groupadd --system --gid 10001 bean && useradd --system --uid 10001 --gid bea
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY models.yaml ./
+# Read from the working directory at startup (lib/plugins/constants.py PLUGINS_DIR).
+COPY plugins ./plugins
 # Migrations run at startup from the working directory (core/constants.py ALEMBIC_INI).
 COPY alembic.ini ./
 COPY alembic ./alembic

@@ -3,7 +3,6 @@
 // them, and the readings.
 import { Lock, LockOpen } from '@lucide/vue'
 import { computed, watch } from 'vue'
-import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
 import AsciiLock from '@/components/gpus/AsciiLock.vue'
 import GpuReadings from '@/components/gpus/GpuReadings.vue'
@@ -14,17 +13,16 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useGpuLock, useReleaseGpuLock, useTakeGpuLock } from '@/composables/useGpuLock'
-import { useModelLabel } from '@/composables/useModels'
-import { queryKeys } from '@/lib/queryKeys'
+import { useModelLabel, useRefreshModels } from '@/composables/useModels'
 import type { GpuLock } from '@/schemas/gpuLock'
 import { useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
-const queryClient = useQueryClient()
 const { lock, secondsLeft, switching, switchSecondsLeft } = useGpuLock()
 const take = useTakeGpuLock()
 const release = useReleaseGpuLock()
 const modelLabel = useModelLabel()
+const refreshModels = useRefreshModels()
 
 function change() {
   if (lock.data.value?.holder?.is_you) release.mutate()
@@ -44,7 +42,7 @@ watch(
     }
     const now = lock.data.value
     if (!wanted || !now) return
-    void queryClient.invalidateQueries({ queryKey: queryKeys.models })
+    void refreshModels()
     const id = wanted
     wanted = null
     if (now.model_id !== id) {

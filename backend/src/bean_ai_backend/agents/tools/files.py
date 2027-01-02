@@ -15,11 +15,12 @@ from ...lib.storage import StorageError
 from ...services.artifacts import files as service
 from ...services.artifacts.text import read_lines, search_lines, to_text
 from ..deps import AgentDeps
+from .constants import REFETCHABLE
 
 file_tools: FunctionToolset[AgentDeps] = FunctionToolset()
 
 
-@file_tools.tool
+@file_tools.tool(metadata=REFETCHABLE)
 async def read_attachment(
     ctx: RunContext[AgentDeps], file_id: UUID, start_line: int = 1
 ) -> str:
@@ -34,7 +35,7 @@ async def read_attachment(
     return await asyncio.to_thread(read_lines, text, start_line)
 
 
-@file_tools.tool
+@file_tools.tool(metadata=REFETCHABLE)
 async def search_attachment(
     ctx: RunContext[AgentDeps], file_id: UUID, query: str
 ) -> str:

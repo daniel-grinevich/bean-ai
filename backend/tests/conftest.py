@@ -1,5 +1,6 @@
 import asyncio
 import glob
+import json
 import shutil
 from collections.abc import Callable, Iterator
 from uuid import UUID
@@ -8,7 +9,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai import models
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pytest_postgresql import factories
 from sqlalchemy import URL
@@ -89,6 +90,7 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "")
     monkeypatch.setattr(settings, "open_router_key", "")
     monkeypatch.setattr(settings, "vllm_url", "")
+    monkeypatch.setattr(settings, "admin_zitadel_ids", [])
     monkeypatch.setenv("FORGEJO_URL", "")
     monkeypatch.setenv("FORGEJO_TOKEN", "")
     monkeypatch.setenv("FORGEJO_PERMS_TOKEN", "")
@@ -96,6 +98,9 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STORAGE_URL", "")
     monkeypatch.setenv("GRINDER_URL", "")
     monkeypatch.setenv("GRINDER_API_KEY", "")
+    monkeypatch.setenv("OIDC_ISSUER", "")
+    monkeypatch.setenv("OIDC_AUDIENCE", "")
+    monkeypatch.setenv("TEMPORAL_ADDRESS", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()
@@ -162,6 +167,20 @@ def nothing_to_learn() -> Iterator[None]:
     """Every chat turn ends by looking for facts; by default there are none."""
     with learner.override(model=learns()):
         yield
+
+
+def compares(unrelated: set[str]) -> FunctionModel:
+    """A second look that finds only these old facts unrelated to their replacement."""
+
+    def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        [asked] = [p for p in messages[0].parts if isinstance(p, UserPromptPart)]
+        if not str(asked.content).startswith("Old: "):
+            return ModelResponse(parts=[TextPart('{"answer": "no"}')])
+        old = str(asked.content).splitlines()[0].removeprefix("Old: ")
+        relation = "something_else" if old in unrelated else "makes_it_wrong"
+        return ModelResponse(parts=[TextPart(json.dumps({"relation": relation}))])
+
+    return FunctionModel(answer)
 
 
 async def say_hi(messages: list[ModelMessage], info: AgentInfo):

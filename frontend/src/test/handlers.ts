@@ -8,6 +8,7 @@ import {
   GPU_LOCK,
   GPU_STATS,
   HEALTH,
+  ME,
   MODELS,
   NEW_CONVERSATION_ID,
   REPLY,
@@ -48,7 +49,7 @@ const notFound = () => HttpResponse.json({ detail: 'Conversation not found' }, {
 
 export const handlers = [
   http.get('/api/health', () => HttpResponse.json(HEALTH)),
-  http.get('/api/me', () => HttpResponse.json({ email: 'dev@localhost', forgejo_username: null })),
+  http.get('/api/me', () => HttpResponse.json(ME)),
   http.get('/api/models', () => HttpResponse.json(MODELS)),
   http.get('/api/gpu-lock', () => HttpResponse.json(GPU_LOCK)),
   http.post('/api/gpu-lock', () =>

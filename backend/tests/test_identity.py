@@ -64,6 +64,7 @@ def test_me_creates_the_user_once_and_follows_email_changes(client: TestClient) 
     assert client.get("/api/me").json() == {
         "email": "alice@example.com",
         "forgejo_username": None,
+        "is_admin": False,
     }
     renamed = {
         "X-Forwarded-User": "alice-sub",

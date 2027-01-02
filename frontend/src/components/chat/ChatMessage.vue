@@ -4,10 +4,10 @@ import { useClipboard } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import BeanMark from '@/components/BeanMark.vue'
 import BeanLoader from '@/components/shared/BeanLoader.vue'
+import IconButton from '@/components/shared/IconButton.vue'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { UiMessage } from '@/lib/types'
 import AttachmentChip from './AttachmentChip.vue'
 import MemoryNotes from './MemoryNotes.vue'
@@ -75,20 +75,14 @@ async function copyMessage() {
         class="mt-1 flex items-center gap-1"
       >
         <Badge v-if="message.status === 'stopped'" variant="secondary" class="mr-1">Stopped</Badge>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Copy message"
-              class="transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
-              @click="copyMessage"
-            >
-              <Copy />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Copy message</TooltipContent>
-        </Tooltip>
+        <IconButton
+          label="Copy message"
+          size="icon-xs"
+          class="transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+          @click="copyMessage"
+        >
+          <Copy />
+        </IconButton>
       </div>
 
       <MemoryNotes class="mt-2" :message="message" />

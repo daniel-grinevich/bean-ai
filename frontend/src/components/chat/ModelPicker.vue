@@ -1,17 +1,8 @@
 <script setup lang="ts">
 import { Cloud, Server } from '@lucide/vue'
 import { computed, ref } from 'vue'
+import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import OptionPicker from '@/components/shared/OptionPicker.vue'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { useGpuLock, useSwitchModel } from '@/composables/useGpuLock'
 import { useModelLabel, useModels, useSelectedModel } from '@/composables/useModels'
 import type { ModelInfo } from '@/schemas/model'
@@ -53,26 +44,17 @@ function note(m: ModelInfo) {
 }
 
 // Picking a local model that isn't running asks first, because it stops the one that is.
-const target = ref<string | null>(null)
-const confirmOpen = ref(false)
+const pendingSwitch = ref<string | null>(null)
 const selected = computed({
   get: () => current.value,
   set: (id) => {
     const model = models.data.value?.models.find((m) => m.id === id)
-    if (model && canSwitchTo(model)) {
-      target.value = model.id
-      confirmOpen.value = true
-    } else {
-      ui.model = id
-    }
+    if (model && canSwitchTo(model)) pendingSwitch.value = model.id
+    else ui.model = id
   },
 })
 
-function confirmSwitch() {
-  const id = target.value
-  if (id) switchModel.mutate(id, { onSuccess: () => (ui.model = id) })
-  confirmOpen.value = false
-}
+const confirmSwitch = (id: string) => switchModel.mutate(id, { onSuccess: () => (ui.model = id) })
 </script>
 
 <template>
@@ -110,20 +92,12 @@ function confirmSwitch() {
     </template>
   </OptionPicker>
 
-  <AlertDialog v-model:open="confirmOpen">
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>Switch the GPUs to {{ label(target) }}?</AlertDialogTitle>
-        <AlertDialogDescription>
-          This stops {{ label(lock.data.value?.model_id ?? null) ?? 'the running model' }} for
-          everyone and cuts off any reply it's writing. Local models can't be used for about a
-          minute. Cloud models keep working.
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <AlertDialogAction @click="confirmSwitch">Switch model</AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>
+  <ConfirmDialog v-model="pendingSwitch" confirm-label="Switch model" @confirm="confirmSwitch">
+    <template #title="{ target }">Switch the GPUs to {{ label(target) }}?</template>
+    <template #default>
+      This stops {{ label(lock.data.value?.model_id ?? null) ?? 'the running model' }} for everyone
+      and cuts off any reply it's writing. Local models can't be used for about a minute. Cloud
+      models keep working.
+    </template>
+  </ConfirmDialog>
 </template>

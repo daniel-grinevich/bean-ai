@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Index, func
+from sqlalchemy import CheckConstraint, Index, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..core.database import Base
@@ -26,6 +26,8 @@ class User(Base):
     email: Mapped[str]
     # None until resolved from Forgejo (an `apps` org member with this email).
     forgejo_username: Mapped[str | None]
+    # Manages people and what they can use. Gives no connections by itself.
+    is_admin: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

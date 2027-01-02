@@ -5,15 +5,14 @@ import { useHotkey } from '@tanstack/vue-hotkeys'
 import { useDebouncer } from '@tanstack/vue-pacer'
 import { computed, nextTick, ref, watch } from 'vue'
 import * as z from 'zod/mini'
-import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from '@/components/ui/input-group'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import AttachmentChip from '@/components/chat/AttachmentChip.vue'
 import AgentPicker from '@/components/chat/AgentPicker.vue'
 import ModelNotice from '@/components/chat/ModelNotice.vue'
 import ModelPicker from '@/components/chat/ModelPicker.vue'
 import FileDrop from '@/components/shared/FileDrop.vue'
+import IconButton from '@/components/shared/IconButton.vue'
 import LaunchOutline from '@/components/shared/LaunchOutline.vue'
 import { useAttachments } from '@/composables/useAttachments'
 import { useSelectedModelInfo } from '@/composables/useModels'
@@ -172,56 +171,42 @@ defineExpose({
             />
             <InputGroupAddon align="block-end" class="gap-1 px-2.5 pb-2.5">
               <input ref="picker" type="file" multiple class="hidden" @change="onPick" />
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label="Attach files"
-                    :disabled="disabled || attachments.full.value"
-                    @click="picker?.click()"
-                  >
-                    <Paperclip />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Attach images, PDFs or text files</TooltipContent>
-              </Tooltip>
+              <IconButton
+                label="Attach files"
+                :disabled="disabled || attachments.full.value"
+                @click="picker?.click()"
+              >
+                <Paperclip />
+                <template #tooltip>Attach images, PDFs or text files</template>
+              </IconButton>
               <AgentPicker class="shrink-0" />
               <ModelPicker />
               <p id="composer-hint" class="ml-auto hidden px-2 text-xs font-normal lg:block">
                 {{ ui.enterToSend ? 'Shift + Enter for a new line' : '⌘ + Enter to send' }}
               </p>
-              <Tooltip v-if="streaming">
-                <TooltipTrigger as-child>
-                  <Button
-                    type="button"
-                    size="icon"
-                    class="ml-auto lg:ml-0"
-                    aria-label="Stop generating"
-                    @click="emit('stop')"
-                  >
-                    <Square class="fill-current" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Stop <Kbd class="ml-1">Esc</Kbd></TooltipContent>
-              </Tooltip>
-              <Tooltip v-else>
-                <TooltipTrigger as-child>
-                  <Button
-                    type="submit"
-                    size="icon"
-                    class="ml-auto disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 lg:ml-0"
-                    aria-label="Send message"
-                    :disabled="!canSend || disabled || !modelReady || !attachments.ready.value"
-                  >
-                    <ArrowUp />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
+              <IconButton
+                v-if="streaming"
+                label="Stop generating"
+                variant="default"
+                class="ml-auto lg:ml-0"
+                @click="emit('stop')"
+              >
+                <Square class="fill-current" />
+                <template #tooltip>Stop <Kbd class="ml-1">Esc</Kbd></template>
+              </IconButton>
+              <IconButton
+                v-else
+                label="Send message"
+                type="submit"
+                variant="default"
+                class="ml-auto disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 lg:ml-0"
+                :disabled="!canSend || disabled || !modelReady || !attachments.ready.value"
+              >
+                <ArrowUp />
+                <template #tooltip>
                   Send <Kbd class="ml-1">{{ ui.enterToSend ? '↵' : '⌘↵' }}</Kbd>
-                </TooltipContent>
-              </Tooltip>
+                </template>
+              </IconButton>
             </InputGroupAddon>
           </InputGroup>
         </div>
