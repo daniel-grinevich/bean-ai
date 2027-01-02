@@ -104,6 +104,8 @@ ConfigMap over `/app/models.yaml` (or point `MODELS_FILE` at it); no rebuild nee
 | `z-ai/glm-5.3`                      | GLM 5.3         | openrouter |
 
 Each entry has `id`, `label`, `provider` (`anthropic` | `openrouter`), `model` (the provider's model name),
+`context_tokens` (what the prompt and the reply may take together; long chats are summarized to fit, and a model
+without it gets 24,576),
 `enabled` (default `true`) and `settings` (Pydantic AI model settings, e.g. `{max_tokens: 8192}`). The UI's model
 picker (under the composer) lists them, greying out ones whose key isn't set.
 
