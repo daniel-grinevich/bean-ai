@@ -43,6 +43,18 @@ export function useDeclineMemory() {
   })
 }
 
+// Brings back the facts that a merged one replaced. Bean won't merge them again.
+export function useUndoMerge() {
+  const queryClient = useQueryClient()
+
+  return useApiMutation({
+    mutationFn: (id: string) =>
+      apiClient(`/api/memories/${id}/undo`, z.undefined(), { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.memories }),
+    onError: (err) => toast.error("Couldn't undo that", { description: err.message }),
+  })
+}
+
 // Deletes a memory for good. Bean may learn it again.
 export function useDeleteMemory() {
   const queryClient = useQueryClient()

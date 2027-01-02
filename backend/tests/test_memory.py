@@ -353,8 +353,9 @@ def test_you_can_see_and_delete_everything(turn: Turn, client: TestClient) -> No
         "user": ["Likes tea.", "Has a cat."],
         "work": ["Tests run with pytest."],
         "declined": [],
+        "expired": [],
     }
-    assert stored(headers=BOB) == {"user": [], "work": [], "declined": []}
+    assert not any(stored(headers=BOB).values())
 
     decline(client, id_of("user"))
     assert stored()["user"] == ["Has a cat."]
@@ -362,5 +363,10 @@ def test_you_can_see_and_delete_everything(turn: Turn, client: TestClient) -> No
 
     assert delete(id_of("work"), headers=BOB) == 404
     assert delete(id_of("work")) == delete(id_of("declined")) == 204
-    assert stored() == {"user": ["Has a cat."], "work": [], "declined": []}
+    assert stored() == {
+        "user": ["Has a cat."],
+        "work": [],
+        "declined": [],
+        "expired": [],
+    }
     assert delete(str(uuid4())) == 404

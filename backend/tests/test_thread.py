@@ -3,6 +3,7 @@
 import json
 import logging
 from collections.abc import Callable, Iterator
+from itertools import pairwise
 from pathlib import Path
 from uuid import UUID
 
@@ -415,10 +416,10 @@ def test_a_chat_that_is_summarized_twice(
     (first, last), (next_first, next_last) = ranges(database_url)
     assert first == 0 and next_first == last + 1
     assert max(sizes) < budget.room
-    # It went down a lot, and not by leaving messages out.
-    assert min(sizes[5:]) < budget.summarize_down_to
 
     chat.say("what now?")
+    # It went down a lot, and not by leaving messages out.
+    assert message_tokens(chat.requests[0]) < budget.summarize_down_to
     assert f"Messages 0–{last}: Long summary 1." in chat.prompt
     assert f"Messages {next_first}–{next_last}: Long summary 2." in chat.prompt
     assert "not summarized yet" not in chat.prompt
@@ -446,6 +447,14 @@ def test_a_chat_that_is_summarized_twice(
     chat.say("look", [("open_messages", {"first": 0, "last": last})])
     assert chat.answers[0].startswith("Message 0, the user: question 0 ")
     assert "Go on with first=" in chat.answers[0]
+
+    # The next round goes on where this one stopped.
+    while len(ranges(database_url)) < 3:
+        long_turns(chat, 1, turn)
+        assert message_tokens(chat.requests[0]) < budget.room
+        turn += 1
+        assert turn < 20
+    assert all(b[0] == a[1] + 1 for a, b in pairwise(ranges(database_url)))
 
 
 def history_of(value: list) -> list[ModelMessage]:

@@ -15,6 +15,7 @@ from .core.database import make_sessions, open_engine
 from .core.logs import RequestLogs, setup_logging
 from .core.migrate import migrate
 from .core.observability import setup_tracing
+from .lib.temporal import TemporalSettings
 from .routers import (
     admin,
     agents,
@@ -55,6 +56,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     for m in connections.plugins.manifests()
                 ],
             )
+        if not TemporalSettings().address:
+            # Fails open: everything but the nightly jobs works without Temporal.
+            logger.warning("Background jobs are off: TEMPORAL_ADDRESS is not set.")
         app.state.connections = connections
         # A full garbage collection stops everything, and most of what it checks is code loaded at
         # startup. Frozen objects are skipped.

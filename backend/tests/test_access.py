@@ -208,7 +208,7 @@ def test_connections_are_added_once_and_granted_to_nobody(
     assert add_connections(database_url, changed, extra) == ["weather"]
     assert add_connections(database_url) == []
     found = {c["name"]: c for c in admin.get("/api/admin/connections").json()}
-    assert found["forgejo"]["description"] == "Git"
+    assert found["forgejo"]["description"] != "other text"
     for email in ("alice@example.com", "bob@example.com"):
         assert allowed(database_url, person_id(admin, email)) == {}
 

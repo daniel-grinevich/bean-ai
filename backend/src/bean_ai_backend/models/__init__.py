@@ -10,7 +10,13 @@ from .app_request import AppRequest
 from .artifact import Artifact, MessageArtifact, UserArtifact
 from .conversation import Conversation
 from .gpu_lock import GpuLock
-from .memories import AgentMemory, PersonalMemory
+from .memories import (
+    AgentMemory,
+    MemoryEnd,
+    MemoryReplacement,
+    PersonalMemory,
+    TidyMark,
+)
 from .message import Message
 from .message_chunk import MessageChunk
 from .pull_request import AgentPullRequest
@@ -31,10 +37,13 @@ __all__ = [
     "Group",
     "GroupGrant",
     "GroupMember",
+    "MemoryEnd",
+    "MemoryReplacement",
     "Message",
     "MessageArtifact",
     "MessageChunk",
     "PersonalMemory",
+    "TidyMark",
     "ToolResult",
     "User",
     "UserArtifact",

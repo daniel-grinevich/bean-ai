@@ -99,6 +99,7 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GRINDER_API_KEY", "")
     monkeypatch.setenv("OIDC_ISSUER", "")
     monkeypatch.setenv("OIDC_AUDIENCE", "")
+    monkeypatch.setenv("TEMPORAL_ADDRESS", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()

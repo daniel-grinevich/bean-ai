@@ -25,6 +25,9 @@ Open http://localhost:5173. This runs Postgres, the backend (:8000) and the fron
 installed packages). The backend migrates its database with Alembic at start and won't start without it (see
 [Database migrations](#database-migrations)).
 
+**Background jobs** are off unless you ask for them: `COMPOSE_PROFILES=jobs docker compose up` also starts Temporal
+(its page is http://localhost:8233) and the worker. See [Background jobs](#background-jobs).
+
 **Login.** In staging and production oauth2-proxy logs you in and sends `X-Forwarded-User` (Zitadel `sub`) and
 `X-Forwarded-Email`; the backend answers 401 to every route but `/api/health` without them. Locally the Vite dev
 proxy sends them from `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` (set in `compose.yaml`). With curl, pass them yourself:
@@ -87,6 +90,9 @@ docker run -d --network bean -p 8080:80 ghcr.io/daniel-grinevich/bean-ai-fronten
 | `ENVIRONMENT`       | backend  | `local`                     | `local`, `staging` or `production`; tags every trace and names the prompt tag. |
 | `ADMIN_ZITADEL_IDS` | backend  | `[]`                        | JSON list of Zitadel ids that are always admins.            |
 | `OIDC_ISSUER` / `OIDC_AUDIENCE` | backend | (unset)          | Check the login token: Zitadel's URL and oauth2-proxy's client id. Set both or neither. |
+| `TIMEZONE`          | backend  | `UTC`                       | Where the users are: what "until Friday" means, and when nightly jobs run. |
+| `TEMPORAL_ADDRESS`  | backend  | (unset)                     | Temporal's `host:port`. Unset: no background jobs, one startup warning. |
+| `TEMPORAL_NAMESPACE` / `TEMPORAL_TASK_QUEUE` | backend | `bean` | The namespace has to exist.                              |
 | `VITE_API_TARGET`   | frontend | `http://localhost:8000`     | Dev proxy target for `/api`.                                |
 | `VITE_PORT`         | frontend | `5173`                      | Dev server port.                                            |
 | `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` | frontend | (unset) | Dev proxy only: the login headers it sends. Unset: 401s. |
@@ -186,6 +192,18 @@ PHOENIX_URL=http://localhost:6006 uv run python -m bean_ai_backend.agents.prompt
 The sync fails closed: if any agent can't be synced it logs which and why, and exits 1. A version improved in the
 playground goes back into the `.md` file by hand, through review like any other change.
 
+## Background jobs
+
+`python -m bean_ai_backend.worker` runs them, from the same image as the server. It needs `TEMPORAL_ADDRESS`,
+`DATABASE_URL` and `VLLM_URL`, makes its own schedules in Temporal when it starts, and needs no port.
+
+**`tidy-memories`**, every night at 03:30 (`TIMEZONE`): for each person with new facts, the local model suggests which
+facts say the same or are out of date, and code checks the answer before anything changes. The replaced facts are kept
+as history, and the Memory page can undo a merge. It only uses the local model that is running; otherwise it
+skips, and the run shows as failed in Temporal with the reason. Temporal gets ids and counts, never text.
+
+To run it now: `docker compose exec temporal temporal schedule trigger --schedule-id tidy-memories --namespace bean`.
+
 ## Database migrations
 
 The schema is defined twice and the tests keep the two equal: the ORM models (`backend/src/bean_ai_backend/models/`)
@@ -234,6 +252,7 @@ stopped mid-stream isn't remembered.
 *does* goes in `services/<feature>/`, what bean *talks to* goes in `lib/<system>/`.
 
 ```
+worker.py           the other process: runs the background jobs (Temporal)
 main.py             creates the app, CORS, includes the routers, sets up tracing; nothing else
 core/               what every layer shares
   config.py         settings from env vars / backend/.env, and the loaded model and agent registries
@@ -256,12 +275,18 @@ services/           bean's own logic and rules
   chat/             chatting with an agent
     turns.py        runs a turn: picks the agent, streams deltas, records the completed turn
     conversations.py  conversations in Postgres, per user (Pydantic AI history + display messages)
+  memory/           what bean remembers about people
+    memories.py     read, save, forget, undo
+    history.py      the earlier wordings of a fact
+    learning.py     finds facts in a message, after the reply
+    tidying.py      merges facts at night; tidy_workflow.py and tidy_activities.py run it
   apps/             everything behind Senior Dev Daniel's app tools
     catalog.py      the app platform's catalog contract: name rules, templates, entry JSON
     requests.py     who asked for which app (the catalog PR), recorded by tools
     pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
   plugins/          what one person can do with the plugins: who may use which, search, answer size
 lib/                connections to outside systems; knows nothing about bean's rules
+  temporal/         connects to Temporal, keeps schedules, keeps people's text out of its errors
   vllm/             the client that controls the vLLM server
   forgejo/          Forgejo API client and the live permission checks
   plugins/          loads backend/plugins/; a Source per kind of service (OpenApiSource)

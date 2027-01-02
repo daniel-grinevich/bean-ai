@@ -482,6 +482,35 @@
         "title": "ConversationSummary",
         "type": "object"
       },
+      "EarlierWording": {
+        "description": "A fact that the nightly tidying replaced.",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "same",
+              "outdated"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "replaced_at": {
+            "format": "date-time",
+            "title": "Replaced At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "reason",
+          "replaced_at"
+        ],
+        "title": "EarlierWording",
+        "type": "object"
+      },
       "GpuCard": {
         "properties": {
           "celsius": {
@@ -821,19 +850,66 @@
         "title": "Me",
         "type": "object"
       },
+      "MemoryFact": {
+        "description": "A fact about the user, with what it said before. With earlier wordings, it can be undone.",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "earlier": {
+            "items": {
+              "$ref": "#/components/schemas/EarlierWording"
+            },
+            "title": "Earlier",
+            "type": "array"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "earlier"
+        ],
+        "title": "MemoryFact",
+        "type": "object"
+      },
       "MemoryList": {
         "description": "Everything bean has stored in memory for one user.",
         "properties": {
           "declined": {
             "items": {
-              "$ref": "#/components/schemas/MemoryNote"
+              "$ref": "#/components/schemas/MemoryFact"
             },
             "title": "Declined",
             "type": "array"
           },
+          "expired": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryFact"
+            },
+            "title": "Expired",
+            "type": "array"
+          },
           "user": {
             "items": {
-              "$ref": "#/components/schemas/MemoryNote"
+              "$ref": "#/components/schemas/MemoryFact"
             },
             "title": "User",
             "type": "array"
@@ -849,7 +925,8 @@
         "required": [
           "user",
           "work",
-          "declined"
+          "declined",
+          "expired"
         ],
         "title": "MemoryList",
         "type": "object"
@@ -860,6 +937,18 @@
           "content": {
             "title": "Content",
             "type": "string"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
           },
           "id": {
             "format": "uuid",
@@ -2103,6 +2192,40 @@
           }
         },
         "summary": "Decline"
+      }
+    },
+    "/api/memories/{memory_id}/undo": {
+      "post": {
+        "description": "Bring back the facts that this one replaced.",
+        "operationId": "undo_merge_api_memories__memory_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memory_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Memory Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Merge"
       }
     },
     "/api/models": {

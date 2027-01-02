@@ -24,6 +24,7 @@ dependencies = [
     "python-multipart>=0.0.37",
     "pyyaml>=6.0.3",
     "sqlalchemy[asyncio]>=2.1.10",
+    "temporalio>=1.38.0",
     "uvicorn[standard]>=0.54.0",
 ]
 
