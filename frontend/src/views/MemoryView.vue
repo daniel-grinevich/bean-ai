@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
+import MemoryDetails from '@/components/memory/MemoryDetails.vue'
 import MemorySection from '@/components/memory/MemorySection.vue'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
-import { useDeclineMemory, useDeleteMemory, useMemories } from '@/composables/useMemories'
+import {
+  useDeclineMemory,
+  useDeleteMemory,
+  useMemories,
+  useUndoMerge,
+} from '@/composables/useMemories'
 
 const memories = useMemories()
 const decline = useDeclineMemory()
 const remove = useDeleteMemory()
+const undo = useUndoMerge()
 
 const forgetting = computed(() => (decline.isPending.value ? decline.variables.value : undefined))
 const deleting = computed(() => (remove.isPending.value ? remove.variables.value : undefined))
+const undoing = computed(() => (undo.isPending.value ? undo.variables.value : undefined))
 </script>
 
 <template>
@@ -36,7 +44,16 @@ const deleting = computed(() => (remove.isPending.value ? remove.variables.value
               action="Forget"
               :pending-id="forgetting"
               @act="(id) => decline.mutate(id)"
-            />
+            >
+              <template #details="{ note }">
+                <MemoryDetails
+                  :note="note"
+                  can-undo
+                  :undoing="undoing === note.id"
+                  @undo="undo.mutate(note.id)"
+                />
+              </template>
+            </MemorySection>
             <MemorySection
               title="About your work"
               description="What Bean learned about doing tasks for you. Also in every chat."
@@ -46,6 +63,17 @@ const deleting = computed(() => (remove.isPending.value ? remove.variables.value
               @act="(id) => remove.mutate(id)"
             />
             <MemorySection
+              v-if="data.expired.length"
+              title="Expired"
+              description="Bean doesn't use these any more, because their last day has passed."
+              :notes="data.expired"
+              action="Delete"
+              :pending-id="deleting"
+              @act="(id) => remove.mutate(id)"
+            >
+              <template #details="{ note }"><MemoryDetails :note="note" /></template>
+            </MemorySection>
+            <MemorySection
               v-if="data.declined.length"
               title="Forgotten"
               description="Bean doesn't use these. They stay here so it won't learn them again; delete one and it may."
@@ -53,7 +81,9 @@ const deleting = computed(() => (remove.isPending.value ? remove.variables.value
               action="Delete"
               :pending-id="deleting"
               @act="(id) => remove.mutate(id)"
-            />
+            >
+              <template #details="{ note }"><MemoryDetails :note="note" /></template>
+            </MemorySection>
           </template>
         </AsyncState>
       </div>
