@@ -3,3 +3,7 @@ class AgentUnavailable(RuntimeError):
 
     The message is shown to the user as-is, so say what's missing and how to fix it.
     """
+
+
+class PromptTooLong(RuntimeError):
+    """The user's message and what goes with it don't fit in the model, even without older messages."""

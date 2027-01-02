@@ -18,6 +18,7 @@ from sqlalchemy.orm import selectinload
 from ...models.artifact import Artifact, MessageArtifact
 from ...models.conversation import Conversation
 from ...models.message import Message
+from .constants import MAX_OPENED_MESSAGES
 
 
 class ConversationNotFound(LookupError):
@@ -74,6 +75,25 @@ async def require(
     if conv is None:
         raise ConversationNotFound(conversation_id)
     return conv
+
+
+async def messages_between(
+    session: AsyncSession, user_id: UUID, conversation_id: UUID, first: int, last: int
+) -> list[Message]:
+    """The messages of the user's conversation at these positions, both included."""
+    return list(
+        await session.scalars(
+            select(Message)
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .where(
+                Message.conversation_id == conversation_id,
+                Conversation.user_id == user_id,
+                Message.position.between(first, last),
+            )
+            .order_by(Message.position)
+            .limit(MAX_OPENED_MESSAGES)
+        )
+    )
 
 
 async def list_for_user(
