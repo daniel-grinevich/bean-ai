@@ -61,7 +61,7 @@ from ..deps import AgentDeps
 from ..errors import AgentUnavailable
 from .engineering import MAX_BYTES, file_text
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 READ = {"repo.code": "read"}
 WRITE = {"repo.code": "write", "repo.pulls": "write"}
@@ -112,7 +112,7 @@ def refusing[**P](tool: Callable[P, Awaitable[str]]) -> Callable[P, Awaitable[st
 
 def _who(ctx: RunContext[AgentDeps]) -> str:
     user = ctx.deps.user
-    return f"{user.email} ({user.forgejo_username or 'no Forgejo user'})"
+    return f"user {user.id} ({user.forgejo_username or 'no Forgejo user'})"
 
 
 def _bot(ctx: RunContext[AgentDeps]) -> ForgejoClient:
@@ -148,7 +148,9 @@ async def _username(ctx: RunContext[AgentDeps]) -> str:
         await _db(ctx, user_service.set_forgejo_username, user.id, name)
     except user_service.ForgejoUsernameTaken:
         logger.warning(
-            "Forgejo user %s matches %s but another bean user has it", name, user.email
+            "Forgejo user %s matches user %s but another bean user has it",
+            name,
+            user.id,
         )
         raise Refused(
             f"The Forgejo user with your email ({name}) is already linked to another bean "

@@ -12,6 +12,7 @@ from .core.auth import current_user
 from .core.config import settings
 from .core.connections import open_connections
 from .core.database import make_sessions, open_engine
+from .core.logs import RequestLogs, setup_logging
 from .core.migrate import migrate
 from .core.observability import setup_tracing
 from .routers import (
@@ -26,7 +27,8 @@ from .routers import (
     users,
 )
 
-logger = logging.getLogger("bean")
+setup_logging(settings.environment)
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -58,6 +60,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Added last, so it's the outermost and sees every request.
+app.add_middleware(RequestLogs)
 
 
 # TimeoutError: no pooled connection was free in time.

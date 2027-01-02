@@ -24,7 +24,7 @@ from .constants import (
 )
 from .text import UnreadablePdf, count_pages
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 
 class FileNotAllowed(ValueError):
