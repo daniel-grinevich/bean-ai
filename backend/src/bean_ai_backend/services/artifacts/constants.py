@@ -28,6 +28,9 @@ PREVIEW_CHARS = 500
 LINE_CHARS = 1_000
 SEARCH_HITS = 30
 SEARCH_LINE_CHARS = 240
+# Splitting text into lines can't be interrupted, not even in a thread, so it's done this many
+# characters at a time.
+SPLIT_CHARS = 1_000_000
 
 # A file that isn't attached to any message is deleted after this long.
 UNUSED_FILE_AGE = timedelta(days=1)

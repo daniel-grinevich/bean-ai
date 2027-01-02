@@ -1,3 +1,4 @@
+import gc
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -42,7 +43,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await migrate(engine)
         app.state.sessions = make_sessions(engine)
         app.state.connections = connections
+        # A full garbage collection stops everything, and most of what it checks is code loaded at
+        # startup. Frozen objects are skipped.
+        gc.freeze()
         yield
+        gc.unfreeze()
 
 
 app = FastAPI(title="Bean AI", lifespan=lifespan)
