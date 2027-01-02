@@ -245,6 +245,22 @@
   }
 }
 
+/* For loading states: a load that is over in a moment shows nothing, rather than a flash. */
+@utility appear-late {
+  animation: appear-late 150ms 200ms backwards;
+}
+/* Every skeleton does it by itself, and still pulses. Outside a layer, to win from animate-pulse. */
+[data-slot='skeleton'] {
+  animation:
+    var(--animate-pulse),
+    appear-late 150ms 200ms backwards;
+}
+@keyframes appear-late {
+  from {
+    opacity: 0;
+  }
+}
+
 /* A neon tube: blue with a soft halo. For bean's own mark and sign, nothing else. */
 @utility neon {
   color: var(--primary);
