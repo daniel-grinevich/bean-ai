@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ellipsis, Search, SquarePen, Trash2 } from '@lucide/vue'
+import { Ellipsis, MessageSquare, Search, Trash2 } from '@lucide/vue'
 import { shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AccountMenu from '@/components/AccountMenu.vue'
@@ -8,6 +8,7 @@ import SidebarToggle from '@/components/SidebarToggle.vue'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
+import IconButton from '@/components/shared/IconButton.vue'
 import ListSkeleton from '@/components/shared/skeletons/ListSkeleton.vue'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Kbd } from '@/components/ui/kbd'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import {
   Sidebar,
   SidebarContent,
@@ -75,18 +76,27 @@ const pendingDelete = shallowRef<ConversationSummary | null>(null)
           <BeanMark class="size-6 neon text-primary" />
           bean
         </RouterLink>
-        <SidebarToggle />
+        <div class="flex items-center gap-1">
+          <IconButton
+            label="Search chats"
+            class="bg-sidebar-accent text-sidebar-accent-foreground"
+            @click="openSearch"
+          >
+            <Search />
+            <template #tooltip> Search chats <Kbd v-if="!isMobile" class="ml-1">⌘K</Kbd> </template>
+          </IconButton>
+          <SidebarToggle />
+        </div>
       </div>
       <Button
-        variant="outline"
-        class="h-9 justify-start bg-card dark:bg-card"
+        variant="ghost"
+        class="h-10 justify-start gap-3 bg-sidebar-accent px-3 text-sidebar-accent-foreground"
         @click="emit('newChat')"
       >
-        <SquarePen /> New chat
-      </Button>
-      <Button variant="ghost" class="-mt-2 h-9 justify-start" @click="openSearch">
-        <Search /> Search chats
-        <Kbd v-if="!isMobile" class="ml-auto">⌘K</Kbd>
+        <MessageSquare /> New chat
+        <KbdGroup v-if="!isMobile" class="ml-auto">
+          <Kbd v-for="key in ['⌘', '⇧', 'O']" :key="key" class="bg-foreground/8">{{ key }}</Kbd>
+        </KbdGroup>
       </Button>
     </SidebarHeader>
     <SidebarContent class="gap-4 px-1">
