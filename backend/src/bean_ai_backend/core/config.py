@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # models show as unavailable.
     vllm_url: str = ""
 
+    # Zitadel ids (`sub`) that are always admins, as JSON: ["123"]. Applied on their next request, and
+    # the only way to get the first admin. Empty: nobody is made an admin.
+    admin_zitadel_ids: list[str] = []
+
     def api_key(self, provider: KeyProvider) -> str:
         return {
             "anthropic": self.anthropic_api_key,

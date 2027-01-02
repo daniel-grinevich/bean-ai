@@ -44,6 +44,8 @@ services:
       STORAGE_ACCESS_KEY_ID: bean
       STORAGE_SECRET_ACCESS_KEY: bean-local
       STORAGE_BUCKET: bean
+      # The local login below is an admin.
+      ADMIN_ZITADEL_IDS: '["local-dev"]'
       UV_PROJECT_ENVIRONMENT: /venv
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"

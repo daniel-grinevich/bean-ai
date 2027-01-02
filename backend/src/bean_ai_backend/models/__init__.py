@@ -1,3 +1,11 @@
+from .access import (
+    AccessChange,
+    Connection,
+    Group,
+    GroupGrant,
+    GroupMember,
+    UserGrant,
+)
 from .app_request import AppRequest
 from .artifact import Artifact, MessageArtifact, UserArtifact
 from .conversation import Conversation
@@ -9,16 +17,22 @@ from .pull_request import AgentPullRequest
 from .user import User
 
 __all__ = [
+    "AccessChange",
     "AgentMemory",
     "AgentPullRequest",
     "AppRequest",
     "Artifact",
+    "Connection",
     "Conversation",
     "GpuLock",
+    "Group",
+    "GroupGrant",
+    "GroupMember",
     "Message",
     "MessageArtifact",
     "MessageChunk",
     "PersonalMemory",
     "User",
     "UserArtifact",
+    "UserGrant",
 ]

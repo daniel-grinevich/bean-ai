@@ -89,6 +89,7 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "anthropic_api_key", "")
     monkeypatch.setattr(settings, "open_router_key", "")
     monkeypatch.setattr(settings, "vllm_url", "")
+    monkeypatch.setattr(settings, "admin_zitadel_ids", [])
     monkeypatch.setenv("FORGEJO_URL", "")
     monkeypatch.setenv("FORGEJO_TOKEN", "")
     monkeypatch.setenv("FORGEJO_PERMS_TOKEN", "")
@@ -96,6 +97,8 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STORAGE_URL", "")
     monkeypatch.setenv("GRINDER_URL", "")
     monkeypatch.setenv("GRINDER_API_KEY", "")
+    monkeypatch.setenv("OIDC_ISSUER", "")
+    monkeypatch.setenv("OIDC_AUDIENCE", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()

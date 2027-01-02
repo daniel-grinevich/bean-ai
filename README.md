@@ -29,6 +29,9 @@ installed packages). The backend migrates its database with Alembic at start and
 `X-Forwarded-Email`; the backend answers 401 to every route but `/api/health` without them. Locally the Vite dev
 proxy sends them from `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` (set in `compose.yaml`). With curl, pass them yourself:
 `curl -H 'X-Forwarded-User: local-dev' -H 'X-Forwarded-Email: dev@localhost' localhost:8000/api/me`.
+With `OIDC_ISSUER` and `OIDC_AUDIENCE` set, the backend also requires Zitadel's signed ID token in
+`Authorization: Bearer` and refuses headers that don't match it. Admins (`ADMIN_ZITADEL_IDS`, or made one by another
+admin) manage who can use what at `/admin`.
 
 Use other ports with env vars, e.g. backend on 8010 and UI on 5197:
 
@@ -82,6 +85,8 @@ docker run -d --network bean -p 8080:80 ghcr.io/daniel-grinevich/bean-ai-fronten
 | `PHOENIX_URL`       | backend  | (unset)                     | Phoenix's base URL, for the prompt sync.                    |
 | `PHOENIX_API_KEY`   | backend  | (unset)                     | Sent as `Authorization: Bearer`; needed when Phoenix has auth on. |
 | `ENVIRONMENT`       | backend  | `local`                     | `local`, `staging` or `production`; tags every trace and names the prompt tag. |
+| `ADMIN_ZITADEL_IDS` | backend  | `[]`                        | JSON list of Zitadel ids that are always admins.            |
+| `OIDC_ISSUER` / `OIDC_AUDIENCE` | backend | (unset)          | Check the login token: Zitadel's URL and oauth2-proxy's client id. Set both or neither. |
 | `VITE_API_TARGET`   | frontend | `http://localhost:8000`     | Dev proxy target for `/api`.                                |
 | `VITE_PORT`         | frontend | `5173`                      | Dev server port.                                            |
 | `VITE_DEV_USER_SUB` / `VITE_DEV_USER_EMAIL` | frontend | (unset) | Dev proxy only: the login headers it sends. Unset: 401s. |

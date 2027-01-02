@@ -48,6 +48,12 @@ TABLES = [
     "personal_memories",
     "message_chunks",
     "agent_memories",
+    "groups",
+    "group_members",
+    "connections",
+    "user_grants",
+    "group_grants",
+    "access_changes",
 ]
 ROWS = """
 insert into users (id, zitadel_sub, email, forgejo_username) values
@@ -76,6 +82,9 @@ insert into personal_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Likes tea.');
 insert into agent_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Tests run with pytest.');
+insert into connections (name, kind, type, auth) values ('forgejo', 'tools', 'openapi', 'per_user');
+insert into user_grants (user_id, connection_id, level)
+  select '00000000-0000-0000-0000-00000000a11c', id, 'use' from connections;
 """
 
 

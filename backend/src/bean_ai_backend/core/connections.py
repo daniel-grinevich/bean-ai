@@ -7,6 +7,7 @@ from fastapi import Depends, Request
 
 from ..lib.forgejo import Forgejo
 from ..lib.grinder import GrinderClient
+from ..lib.oidc import IdTokenChecker
 from ..lib.prometheus import PrometheusClient
 from ..lib.storage import StorageClient
 from ..lib.vllm import VllmClient
@@ -21,6 +22,8 @@ class Connections:
     storage: StorageClient | None
     prometheus: PrometheusClient | None = None
     grinder: GrinderClient | None = None
+    # Checks the login token. None: the proxy's headers are trusted alone (core/auth.py).
+    oidc: IdTokenChecker | None = None
 
 
 @asynccontextmanager
@@ -32,6 +35,7 @@ async def open_connections() -> AsyncIterator[Connections]:
         storage=StorageClient.from_env(),
         prometheus=PrometheusClient.from_env(),
         grinder=GrinderClient.from_env(),
+        oidc=IdTokenChecker.from_env(),
     )
 
     async with AsyncExitStack() as stack:

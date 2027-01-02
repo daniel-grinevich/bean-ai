@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import exc as sa_exc
 
-from .core.auth import current_user
+from .core.auth import admin_user, current_user
 from .core.config import settings
 from .core.connections import open_connections
 from .core.database import make_sessions, open_engine
@@ -16,6 +16,7 @@ from .core.logs import RequestLogs, setup_logging
 from .core.migrate import migrate
 from .core.observability import setup_tracing
 from .routers import (
+    admin,
     agents,
     attachments,
     chat,
@@ -84,6 +85,8 @@ app.include_router(memories.router, prefix="/api", dependencies=logged_in)
 app.include_router(conversations.router, prefix="/api", dependencies=logged_in)
 app.include_router(attachments.router, prefix="/api", dependencies=logged_in)
 app.include_router(chat.router, prefix="/api", dependencies=logged_in)
+
+app.include_router(admin.router, prefix="/api", dependencies=[Depends(admin_user)])
 
 # None when tracing is off (no OTEL_EXPORTER_OTLP_ENDPOINT).
 tracer_provider = setup_tracing(app)
