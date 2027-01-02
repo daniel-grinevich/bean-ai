@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AsciiBean from '@/components/AsciiBean.vue'
+import AsciiBean from '@/components/shared/AsciiBean.vue'
 </script>
 
 <template>

@@ -3,6 +3,24 @@ import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescri
 import pluginVue from 'eslint-plugin-vue'
 import { globalIgnores } from 'eslint/config'
 
+const bareQuery = {
+  name: '@tanstack/vue-query',
+  importNames: ['useQuery', 'useMutation', 'useInfiniteQuery', 'useQueries'],
+  message: 'Build on useApi or useApiMutation (composables/useApi.ts).',
+}
+const serverAccess = {
+  regex: '^(@tanstack/vue-query|@/lib/(apiClient|chatStream|queryKeys))$',
+  message: 'Components reach the server through a composable built on useApi or useApiMutation.',
+}
+const aboveShared = {
+  regex: '^(@/(?!components/(ui|shared)/|lib/(?!types$))|\\.\\./|pinia$|vue-router$)',
+  message: 'Shared components take props and slots: no stores, routes, queries or feature types.',
+}
+const aboveUi = {
+  regex: '^(@/(?!components/ui/|lib/utils$)|\\.\\./\\.\\./)',
+  message: 'components/ui holds shadcn-vue primitives only.',
+}
+
 export default defineConfigWithVueTs(
   { name: 'app/files-to-lint', files: ['**/*.{ts,mts,vue}'] },
   globalIgnores(['**/dist/**', '**/coverage/**']),
@@ -20,6 +38,36 @@ export default defineConfigWithVueTs(
         { varsIgnorePattern: '^_', argsIgnorePattern: '^_' },
       ],
     },
+  },
+  // The layers in COMPONENTS.md: imports only go down, and only composables talk to the server.
+  {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/composables/useApi.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: [bareQuery] }] },
+  },
+  {
+    files: ['src/App.vue', 'src/views/**/*.vue', 'src/components/**/*.vue'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [serverAccess] }],
+      'no-restricted-globals': ['error', { name: 'fetch', message: serverAccess.message }],
+    },
+  },
+  {
+    files: ['src/components/shared/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [serverAccess, aboveShared] }],
+      'vue/no-restricted-html-elements': [
+        'error',
+        ...['RouterLink', 'router-link', 'RouterView', 'router-view'].map((element) => ({
+          element,
+          message: 'Shared components know no routes: take a slot.',
+        })),
+      ],
+    },
+  },
+  {
+    files: ['src/components/ui/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [aboveUi] }] },
   },
   skipFormatting,
 )

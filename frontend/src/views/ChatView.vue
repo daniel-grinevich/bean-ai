@@ -112,7 +112,7 @@ watch(
     >
       <template #loading>
         <BeanLoader
-          class="flex-1 flex-col justify-center"
+          class="flex-1 appear-late flex-col justify-center"
           :rows="19"
           label="Opening the conversation…"
         />
