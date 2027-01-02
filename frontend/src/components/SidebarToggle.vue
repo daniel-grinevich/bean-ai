@@ -3,10 +3,9 @@
 // it again, which shows only while the panel is closed.
 import { PanelLeftClose, PanelLeftOpen } from '@lucide/vue'
 import { computed, nextTick } from 'vue'
-import { Button } from '@/components/ui/button'
+import IconButton from '@/components/shared/IconButton.vue'
 import { Kbd } from '@/components/ui/kbd'
 import { useSidebar } from '@/components/ui/sidebar'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 const { open, openMobile, isMobile, toggleSidebar } = useSidebar()
 const isOpen = computed(() => (isMobile.value ? openMobile.value : open.value))
@@ -25,21 +24,15 @@ async function toggle(event: MouseEvent) {
 </script>
 
 <template>
-  <Tooltip>
-    <TooltipTrigger as-child>
-      <Button
-        size="icon"
-        variant="ghost"
-        class="text-muted-foreground aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground"
-        data-sidebar-toggle
-        :aria-label="label"
-        :aria-expanded="isOpen"
-        @click="toggle"
-      >
-        <PanelLeftClose v-if="isOpen" />
-        <PanelLeftOpen v-else />
-      </Button>
-    </TooltipTrigger>
-    <TooltipContent> {{ label }} <Kbd v-if="!isMobile" class="ml-1">⌘B</Kbd> </TooltipContent>
-  </Tooltip>
+  <IconButton
+    :label="label"
+    class="text-muted-foreground aria-expanded:not-hover:bg-transparent aria-expanded:not-hover:text-muted-foreground"
+    data-sidebar-toggle
+    :aria-expanded="isOpen"
+    @click="toggle"
+  >
+    <PanelLeftClose v-if="isOpen" />
+    <PanelLeftOpen v-else />
+    <template #tooltip>{{ label }} <Kbd v-if="!isMobile" class="ml-1">⌘B</Kbd></template>
+  </IconButton>
 </template>
