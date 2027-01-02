@@ -40,6 +40,12 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.ruff.lint]
+# Blocking calls in async functions, like time.sleep or open. tests/test_event_loop.py covers slow
+# code of our own.
+extend-select = ["ASYNC"]
+ignore = ["ASYNC109"]
+
 [tool.ruff.lint.isort]
 # backend/alembic/ holds the migrations; the `alembic` import is the library.
 known-third-party = ["alembic"]

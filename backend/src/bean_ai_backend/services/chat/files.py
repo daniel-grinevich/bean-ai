@@ -10,6 +10,7 @@ The saved history keeps a marker instead of an image or PDF: the bytes stay in S
 again on the next turn.
 """
 
+import asyncio
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -33,7 +34,7 @@ from ..artifacts.constants import (
     PDF,
     PREVIEW_CHARS,
 )
-from ..artifacts.text import count_pages, to_lines, to_text
+from ..artifacts.text import count_lines, count_pages, to_text
 
 MARKER = re.compile(r"\[\[file ([0-9a-f-]{36})\]\]")
 
@@ -71,8 +72,9 @@ async def with_files(
             room -= len(text)
             prompt.append(f'<file name="{file.filename}">\n{text}\n</file>')
         else:
+            lines = await asyncio.to_thread(count_lines, text)
             prompt.append(
-                f'<file name="{file.filename}" id="{file.id}" lines="{len(to_lines(text))}">\n'
+                f'<file name="{file.filename}" id="{file.id}" lines="{lines}">\n'
                 f"Too long to show here. Open it with read_attachment or search_attachment. It starts:\n"
                 f"{text[:PREVIEW_CHARS]}\n</file>"
             )

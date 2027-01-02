@@ -1,3 +1,4 @@
+import asyncio
 import io
 import tarfile
 from dataclasses import dataclass
@@ -66,7 +67,6 @@ class ForgejoRepoSource:
         """
         prefix = str(repo_path(under))
         prefix = "" if prefix == "." else prefix + "/"
-        needle = query.casefold()
         try:
             archive = await self.client.get_archive(
                 self.owner, self.repo, self.sha, MAX_ARCHIVE_BYTES
@@ -76,31 +76,39 @@ class ForgejoRepoSource:
                 f"The repository is over {MAX_ARCHIVE_BYTES // 1_000_000} MB as an archive, too big "
                 f"to search. Use list_files and read_file instead."
             ) from None
+        return await asyncio.to_thread(
+            _search_archive, archive, query, prefix, max_hits
+        )
 
-        hits: list[SearchHit] = []
-        read = 0
-        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
-            for member in tar:
-                if not member.isfile() or member.size > MAX_SEARCHED_FILE_BYTES:
-                    continue
-                # Entries are <repo>/<path>; drop the top directory.
-                path = member.name.partition("/")[2]
-                if not path.startswith(prefix):
-                    continue
-                read += member.size
-                if read > MAX_SEARCHED_TOTAL_BYTES:
-                    break
-                handle = tar.extractfile(member)
-                if handle is None:
-                    continue
-                data = handle.read()
-                if b"\0" in data[:8192]:
-                    continue  # binary
-                for number, line in enumerate(
-                    data.decode("utf-8", "replace").splitlines(), 1
-                ):
-                    if needle in line.casefold():
-                        if len(hits) == max_hits:
-                            return hits, True
-                        hits.append(SearchHit(path, number, line.strip()[:200]))
-        return hits, False
+
+def _search_archive(
+    archive: bytes, query: str, prefix: str, max_hits: int
+) -> tuple[list[SearchHit], bool]:
+    needle = query.casefold()
+    hits: list[SearchHit] = []
+    read = 0
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        for member in tar:
+            if not member.isfile() or member.size > MAX_SEARCHED_FILE_BYTES:
+                continue
+            # Entries are <repo>/<path>; drop the top directory.
+            path = member.name.partition("/")[2]
+            if not path.startswith(prefix):
+                continue
+            read += member.size
+            if read > MAX_SEARCHED_TOTAL_BYTES:
+                break
+            handle = tar.extractfile(member)
+            if handle is None:
+                continue
+            data = handle.read()
+            if b"\0" in data[:8192]:
+                continue  # binary
+            for number, line in enumerate(
+                data.decode("utf-8", "replace").splitlines(), 1
+            ):
+                if needle in line.casefold():
+                    if len(hits) == max_hits:
+                        return hits, True
+                    hits.append(SearchHit(path, number, line.strip()[:200]))
+    return hits, False
