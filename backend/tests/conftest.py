@@ -1,5 +1,6 @@
 import asyncio
 import glob
+import json
 import shutil
 from collections.abc import Callable, Iterator
 from uuid import UUID
@@ -8,7 +9,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai import models
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pytest_postgresql import factories
 from sqlalchemy import URL
@@ -166,6 +167,18 @@ def nothing_to_learn() -> Iterator[None]:
     """Every chat turn ends by looking for facts; by default there are none."""
     with learner.override(model=learns()):
         yield
+
+
+def compares(unrelated: set[str]) -> FunctionModel:
+    """A second look that finds only these old facts unrelated to their replacement."""
+
+    def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        [asked] = [p for p in messages[0].parts if isinstance(p, UserPromptPart)]
+        old = str(asked.content).splitlines()[0].removeprefix("Old: ")
+        relation = "something_else" if old in unrelated else "makes_it_wrong"
+        return ModelResponse(parts=[TextPart(json.dumps({"relation": relation}))])
+
+    return FunctionModel(answer)
 
 
 async def say_hi(messages: list[ModelMessage], info: AgentInfo):

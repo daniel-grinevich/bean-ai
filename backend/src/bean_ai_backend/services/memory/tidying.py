@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...agents.factory import build_model
-from ...agents.tidier import Merge, suggest_merges
+from ...agents.tidier import Merge, replaces, suggest_merges
 from ...core.config import model_registry
 from ...core.database import Sessions
 from ...lib.vllm import VllmClient
@@ -203,6 +203,14 @@ async def _local_model(vllm: VllmClient | None) -> Model | None:
     return build_model(entry)
 
 
+async def _loses_nothing(
+    model: Model, seen: list[Snapshot], merge: CheckedMerge
+) -> bool:
+    """Ask again, about each fact apart."""
+    old = [f.content for f in seen if f.id in merge.old_ids]
+    return all([await replaces(model, text, merge.content) for text in old])
+
+
 async def tidy(sessions: Sessions, vllm: VllmClient | None, user_id: UUID) -> Outcome:
     """Tidy one person's facts.
 
@@ -223,7 +231,15 @@ async def tidy(sessions: Sessions, vllm: VllmClient | None, user_id: UUID) -> Ou
                 suggested = await suggest_merges(
                     model, [(f.created_at.date(), f.content) for f in seen]
                 )
-            merges = check(suggested, seen)
+                checked = check(suggested, seen)
+                merges = [m for m in checked if await _loses_nothing(model, seen, m)]
+            if len(merges) < len(checked):
+                logger.info(
+                    "Tidying left out %s of %s merges for user %s: a fact would be lost",
+                    len(checked) - len(merges),
+                    len(checked),
+                    user_id,
+                )
         async with sessions.begin() as session:
             await apply(session, user_id, seen, merges)
     # Only the kind of error: a model's error can quote the facts.

@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from conftest import ALICE, BOB
+from conftest import ALICE, BOB, compares
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models import Model
@@ -18,7 +18,13 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from vllm_fake import FakeSwitcher, vllm_running
 
-from bean_ai_backend.agents.tidier import Merge, suggest_merges, tidier
+from bean_ai_backend.agents.tidier import (
+    Merge,
+    replaces,
+    second_look,
+    suggest_merges,
+    tidier,
+)
 from bean_ai_backend.core.clock import today
 from bean_ai_backend.core.config import settings
 from bean_ai_backend.core.database import make_sessions, open_engine
@@ -45,6 +51,8 @@ class Facts:
         self.url = url
         self.alice = self._user(ALICE)
         self.bob = self._user(BOB)
+        # Old facts that the second look says aren't about the same thing.
+        self.unrelated: set[str] = set()
 
     def _user(self, who: dict[str, str]) -> UUID:
         assert self.client.get("/api/me", headers=who).status_code == 200
@@ -106,7 +114,10 @@ class Facts:
                     make_sessions(engine), vllm or vllm_running(LOCAL), user
                 )
 
-        with tidier.override(model=model):
+        with (
+            tidier.override(model=model),
+            second_look.override(model=compares(self.unrelated)),
+        ):
             return asyncio.run(run())
 
 
@@ -159,6 +170,41 @@ def test_a_merge_keeps_the_earlier_wordings(facts: Facts) -> None:
     assert facts.due() == []
     facts.add(facts.alice, "The user likes tea.")
     assert facts.due() == [facts.alice]
+
+
+def test_a_merge_that_loses_a_fact_is_left_out(
+    facts: Facts, caplog: pytest.LogCaptureFixture
+) -> None:
+    dog = "The user's dog is a beagle."
+    facts.add(facts.alice, *DIET, "The user lives in Lisbon.", dog)
+    facts.unrelated = {dog}
+    lisbon: Suggestion = ([3, 4], "same", "The user lives in Lisbon.")
+    assert facts.tidy(facts.alice, suggests(VEGAN, lisbon)) == "merged"
+    assert set(facts.used()) == {
+        dog,
+        "The user is vegan.",
+        "The user lives in Lisbon.",
+    }
+    assert "left out 1 of 2 merges" in caplog.text
+    assert "beagle" not in caplog.text
+    # It isn't suggested again every night.
+    assert facts.due() == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "relation", "expected"),
+    [
+        ("Has a beagle called Rex.", "Has a beagle.", "says_it_too", False),
+        ("Has a beagle.", "Has a beagle called Rex.", "says_it_too", True),
+        ("Likes tea and jazz.", "Likes tea.", "makes_it_wrong", True),
+        ("Likes tea.", "Is a pirate.", "something_else", False),
+    ],
+)
+def test_the_second_look(old: str, new: str, relation: str, expected: bool) -> None:
+    def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[TextPart(json.dumps({"relation": relation}))])
+
+    assert asyncio.run(replaces(FunctionModel(answer), old, new)) is expected
 
 
 def test_other_people_are_never_touched(facts: Facts) -> None:

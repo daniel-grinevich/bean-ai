@@ -8,6 +8,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
+from conftest import compares
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -21,7 +22,7 @@ from temporalio.testing import WorkflowEnvironment
 from vllm_fake import vllm_running
 
 from bean_ai_backend import worker
-from bean_ai_backend.agents.tidier import tidier
+from bean_ai_backend.agents.tidier import second_look, tidier
 from bean_ai_backend.core.config import settings
 from bean_ai_backend.core.database import make_sessions, open_engine
 from bean_ai_backend.lib.temporal import keep_schedule
@@ -78,7 +79,10 @@ async def run_job(
 ) -> WorkflowHandle[TidyMemories, dict[str, int]]:
     """One night. Returns when it is over, however it ended."""
     # The model first: the worker's tasks see what was set before they started.
-    with tidier.override(model=FunctionModel(vegan)):
+    with (
+        tidier.override(model=FunctionModel(vegan)),
+        second_look.override(model=compares(set())),
+    ):
         return await _run_job(temporal, url, running)
 
 
