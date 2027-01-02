@@ -9,6 +9,7 @@ from ..core.database import Base
 
 if TYPE_CHECKING:
     from .artifact import Artifact
+    from .memories import PersonalMemory
 
 Role = Literal["user", "assistant"]
 
@@ -43,4 +44,8 @@ class Message(Base):
         order_by="Artifact.created_at",
         lazy="raise",
         viewonly=True,
+    )
+    # What bean remembered with this reply. Load them with selectinload.
+    memories: Mapped[list["PersonalMemory"]] = relationship(
+        order_by="PersonalMemory.created_at", lazy="raise", viewonly=True
     )

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...agents.deps import AgentDeps
 from ...agents.errors import AgentUnavailable
-from ...agents.factory import get_agent
+from ...agents.factory import build_model, get_agent
 from ...core.config import model_registry
 from ...lib.storage import StorageError
 from ...models.artifact import Artifact
@@ -27,8 +27,10 @@ from ...schemas.chat_events import (
     DeltaEvent,
     DoneEvent,
     ErrorEvent,
+    MemoryEvent,
     StartEvent,
 )
+from ..memory.learning import learn
 from . import conversations as conversation_service
 from .files import with_bytes, with_files, without_bytes
 from .model_lock import forget_model
@@ -75,7 +77,7 @@ class ReplyText:
         return new
 
 
-# Runs one turn: start → delta… → done, or error.
+# Runs one turn: start → delta… → (memory) → done, or error.
 # Holds no database session while the reply streams: it takes one only to save the turn.
 async def run_turn(
     deps: AgentDeps,
@@ -86,6 +88,7 @@ async def run_turn(
     files: list[Artifact],
 ) -> AsyncIterator[ChatEvent]:
     yield StartEvent(conversation_id=conv.id, model=model_id)
+    deps.conversation_id = conv.id
     try:
         agent = get_agent(agent_id, model_id)
         entry = model_registry.get(model_id)
@@ -144,7 +147,7 @@ async def run_turn(
     # A failed save is an error event, never a `done`: the reply was shown but isn't stored.
     try:
         async with deps.sessions.begin() as session:
-            await conversation_service.record_turn(
+            reply_id = await conversation_service.record_turn(
                 session,
                 deps.user.id,
                 conv.id,
@@ -161,4 +164,16 @@ async def run_turn(
             "Check the server logs and try again."
         )
         return
+    # After the reply, so what bean noted itself with write_memory isn't noted twice.
+    learned = await learn(
+        deps.sessions,
+        deps.user.id,
+        build_model(entry),
+        entry.provider,
+        message,
+        deps.noted,
+        reply_id,
+    )
+    if learned.saved or learned.problem:
+        yield MemoryEvent(saved=learned.saved, problem=learned.problem)
     yield DoneEvent()

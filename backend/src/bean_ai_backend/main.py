@@ -13,7 +13,17 @@ from .core.connections import open_connections
 from .core.database import make_sessions, open_engine
 from .core.migrate import migrate
 from .core.observability import setup_tracing
-from .routers import agents, attachments, chat, conversations, gpu_lock, health, users
+from .routers import (
+    agents,
+    attachments,
+    chat,
+    conversations,
+    gpu_lock,
+    gpu_stats,
+    health,
+    memories,
+    users,
+)
 
 logger = logging.getLogger("bean")
 
@@ -60,6 +70,8 @@ app.include_router(health.router, prefix="/api")
 app.include_router(users.router, prefix="/api", dependencies=logged_in)
 app.include_router(agents.router, prefix="/api", dependencies=logged_in)
 app.include_router(gpu_lock.router, prefix="/api", dependencies=logged_in)
+app.include_router(gpu_stats.router, prefix="/api", dependencies=logged_in)
+app.include_router(memories.router, prefix="/api", dependencies=logged_in)
 app.include_router(conversations.router, prefix="/api", dependencies=logged_in)
 app.include_router(attachments.router, prefix="/api", dependencies=logged_in)
 app.include_router(chat.router, prefix="/api", dependencies=logged_in)

@@ -4,6 +4,7 @@ from .conversation import Conversation
 from .gpu_lock import GpuLock
 from .memories import AgentMemory, PersonalMemory
 from .message import Message
+from .message_chunk import MessageChunk
 from .pull_request import AgentPullRequest
 from .user import User
 
@@ -16,6 +17,7 @@ __all__ = [
     "GpuLock",
     "Message",
     "MessageArtifact",
+    "MessageChunk",
     "PersonalMemory",
     "User",
     "UserArtifact",

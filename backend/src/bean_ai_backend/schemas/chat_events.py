@@ -1,9 +1,11 @@
-"""The server-sent events of POST /api/chat: start, then deltas, then done or error."""
+"""The server-sent events of POST /api/chat: start, deltas, maybe memory, then done or error."""
 
 from typing import ClassVar, Literal
 from uuid import UUID
 
 from pydantic import BaseModel
+
+from .memories import MemoryNote
 
 
 class StartEvent(BaseModel):
@@ -23,8 +25,17 @@ class ErrorEvent(BaseModel):
     message: str
 
 
+class MemoryEvent(BaseModel):
+    """What bean remembered from the message. Only sent if there is something to say."""
+
+    name: ClassVar[Literal["memory"]] = "memory"
+    saved: list[MemoryNote]
+    # Shown to the user.
+    problem: str | None = None
+
+
 class DoneEvent(BaseModel):
     name: ClassVar[Literal["done"]] = "done"
 
 
-ChatEvent = StartEvent | DeltaEvent | ErrorEvent | DoneEvent
+ChatEvent = StartEvent | DeltaEvent | ErrorEvent | MemoryEvent | DoneEvent

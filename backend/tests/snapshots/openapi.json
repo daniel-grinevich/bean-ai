@@ -104,6 +104,14 @@
             "title": "Content",
             "type": "string"
           },
+          "memories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MemoryNote"
+            },
+            "title": "Memories",
+            "type": "array"
+          },
           "model": {
             "anyOf": [
               {
@@ -223,6 +231,69 @@
         "title": "ConversationDetail",
         "type": "object"
       },
+      "ConversationMatch": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "updated_at",
+          "position",
+          "snippet"
+        ],
+        "title": "ConversationMatch",
+        "type": "object"
+      },
+      "ConversationSearch": {
+        "properties": {
+          "query": {
+            "maxLength": 200,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "ConversationSearch",
+        "type": "object"
+      },
       "ConversationSummary": {
         "properties": {
           "id": {
@@ -251,6 +322,108 @@
           "message_count"
         ],
         "title": "ConversationSummary",
+        "type": "object"
+      },
+      "GpuCard": {
+        "properties": {
+          "celsius": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Celsius"
+          },
+          "fan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fan"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "load": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load"
+          },
+          "memory_total_bytes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Total Bytes"
+          },
+          "memory_used_bytes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Used Bytes"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "watts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watts"
+          },
+          "watts_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watts Limit"
+          }
+        },
+        "required": [
+          "index",
+          "name",
+          "celsius",
+          "load",
+          "fan",
+          "memory_used_bytes",
+          "memory_total_bytes",
+          "watts",
+          "watts_limit"
+        ],
+        "title": "GpuCard",
         "type": "object"
       },
       "GpuLockHolder": {
@@ -338,6 +511,34 @@
         "title": "GpuLockStatus",
         "type": "object"
       },
+      "GpuStats": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/GpuCard"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "tokens_per_second": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Per Second"
+          }
+        },
+        "required": [
+          "cards",
+          "tokens_per_second"
+        ],
+        "title": "GpuStats",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -374,6 +575,59 @@
           "forgejo_username"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "MemoryList": {
+        "description": "Everything bean has stored in memory for one user.",
+        "properties": {
+          "declined": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryNote"
+            },
+            "title": "Declined",
+            "type": "array"
+          },
+          "user": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryNote"
+            },
+            "title": "User",
+            "type": "array"
+          },
+          "work": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryNote"
+            },
+            "title": "Work",
+            "type": "array"
+          }
+        },
+        "required": [
+          "user",
+          "work",
+          "declined"
+        ],
+        "title": "MemoryList",
+        "type": "object"
+      },
+      "MemoryNote": {
+        "description": "One thing bean remembers.",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "content"
+        ],
+        "title": "MemoryNote",
         "type": "object"
       },
       "ModelInfo": {
@@ -661,6 +915,48 @@
         "summary": "List Conversations"
       }
     },
+    "/api/conversations/search": {
+      "post": {
+        "operationId": "search_conversations_api_conversations_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationMatch"
+                  },
+                  "title": "Response Search Conversations Api Conversations Search Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Conversations"
+      }
+    },
     "/api/conversations/{conversation_id}": {
       "delete": {
         "operationId": "delete_conversation_api_conversations__conversation_id__delete",
@@ -822,6 +1118,24 @@
         "summary": "Switch"
       }
     },
+    "/api/gpu-stats": {
+      "get": {
+        "operationId": "get_stats_api_gpu_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Stats"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -860,6 +1174,90 @@
           }
         },
         "summary": "Me"
+      }
+    },
+    "/api/memories": {
+      "get": {
+        "operationId": "list_memories_api_memories_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Memories"
+      }
+    },
+    "/api/memories/{memory_id}": {
+      "delete": {
+        "operationId": "delete_memory_api_memories__memory_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memory_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Memory Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Memory"
+      }
+    },
+    "/api/memories/{memory_id}/decline": {
+      "post": {
+        "operationId": "decline_api_memories__memory_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memory_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Memory Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline"
       }
     },
     "/api/models": {

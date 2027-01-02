@@ -8,13 +8,16 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai import models
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pytest_postgresql import factories
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from bean_ai_backend.agents.deps import AgentDeps
 from bean_ai_backend.agents.factory import get_agent
-from bean_ai_backend.core.config import settings
+from bean_ai_backend.agents.learner import Fact, Facts, learner
+from bean_ai_backend.core.config import agents, model_registry, settings
 from bean_ai_backend.core.database import make_sessions, open_engine
 from bean_ai_backend.core.migrate import migrate
 from bean_ai_backend.lib.code_repos import RepoSource
@@ -91,6 +94,8 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FORGEJO_PERMS_TOKEN", "")
     monkeypatch.setenv("VLLM_URL", "")
     monkeypatch.setenv("STORAGE_URL", "")
+    monkeypatch.setenv("GRINDER_URL", "")
+    monkeypatch.setenv("GRINDER_API_KEY", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()
@@ -140,3 +145,33 @@ def client(database_url: str) -> Iterator[TestClient]:
 
     with TestClient(app, headers=ALICE) as c:
         yield c
+
+
+def learns(*facts: tuple[str, str]) -> FunctionModel:
+    """A learner model that finds these facts, as (quote, fact), in every message."""
+
+    async def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        found = Facts(facts=[Fact(quote=quote, fact=fact) for quote, fact in facts])
+        return ModelResponse(parts=[TextPart(found.model_dump_json())])
+
+    return FunctionModel(answer)
+
+
+@pytest.fixture(autouse=True)
+def nothing_to_learn() -> Iterator[None]:
+    """Every chat turn ends by looking for facts; by default there are none."""
+    with learner.override(model=learns()):
+        yield
+
+
+async def say_hi(messages: list[ModelMessage], info: AgentInfo):
+    yield "hi"
+
+
+@pytest.fixture
+def fake_model(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    with get_agent(agents.default, model_registry.default).override(
+        model=FunctionModel(stream_function=say_hi)
+    ):
+        yield

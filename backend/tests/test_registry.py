@@ -40,6 +40,7 @@ def test_bundled_file_is_valid() -> None:
         "z-ai/glm-5.3",
         "qwen3-14b-abliterated",
         "qwen3-coder-30b",
+        "qwen3.5-9b",
     ]
 
 

@@ -161,6 +161,7 @@ def test_senior_dev_daniel_gets_the_app_tools(
         "search_attachment",
         "write_memory",
         "forget_memory",
+        "search_history",
     ]
 
 
@@ -181,4 +182,5 @@ def test_bean_agent_has_only_the_shared_tools(
         "search_attachment",
         "write_memory",
         "forget_memory",
+        "search_history",
     ]
