@@ -107,6 +107,26 @@ Each entry has `id`, `label`, `provider` (`anthropic` | `openrouter`), `model` (
 `enabled` (default `true`) and `settings` (Pydantic AI model settings, e.g. `{max_tokens: 8192}`). The UI's model
 picker (under the composer) lists them, greying out ones whose key isn't set.
 
+### Plugins (`backend/plugins/`)
+
+A plugin connects bean to one service. It's a folder with two files: `plugin.yaml` and `SKILL.md` (how to use the
+service well, which the model reads first). Every agent reaches all of them through three tools: `load_skill`,
+`find_actions` and `call`.
+
+| `plugin.yaml`  | Notes                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| `name`         | Same as the folder, and as the connection people are granted.                             |
+| `description`  | One short line. It's in the prompt of everyone who has the plugin.                        |
+| `type`         | `openapi`: the service has an OpenAPI 3 or Swagger 2 list.                                |
+| `url`          | A setting and an optional path, like `${FORGEJO_URL}/git`. Never the address itself.       |
+| `auth`         | `none`, `shared` (bean's own login, for people with `control` only) or `per_user` (can't be used yet). |
+| `token`, `token_type` | With `shared`: the setting that holds the token, and `Bearer` (default) or `token`. |
+| `api_list`     | Where the list is. Default `/openapi.json`.                                               |
+| `read_actions` | The only actions that run. Check each one yourself: the service's word doesn't count.     |
+
+A broken plugin stops the server with a message that names it. A missing setting only makes that plugin unavailable,
+with a warning at startup. Someone who doesn't have a plugin gets the same answers as if it didn't exist.
+
 ### Tracing
 
 The backend traces every agent run, model call and tool call, plus HTTP requests (not `/api/health`), and
@@ -233,9 +253,11 @@ services/           bean's own logic and rules
     catalog.py      the app platform's catalog contract: name rules, templates, entry JSON
     requests.py     who asked for which app (the catalog PR), recorded by tools
     pull_requests.py  PRs bean-bot opened on someone's behalf, recorded by tools
+  plugins/          what one person can do with the plugins: who may use which, search, answer size
 lib/                connections to outside systems; knows nothing about bean's rules
   vllm/             the client that controls the vLLM server
   forgejo/          Forgejo API client and the live permission checks
+  plugins/          loads backend/plugins/; a Source per kind of service (OpenApiSource)
   code_repos/       repositories agents read, behind one RepoSource protocol
     base.py         RepoSource, RepoError, repo_path() (the path rules every source applies)
     local.py        LocalRepoSource: a checkout on this machine
@@ -252,6 +274,7 @@ agents/             models, agents and their capabilities
   tools/            our capabilities; CAPABILITY_TYPES in __init__.py lists the ones agents.yaml can name
     engineering.py  RepoFiles: the read_repo_file tool over the run's repository (deps.repo)
     apps.py         AppPlatform: Senior Dev Daniel's app tools
+    plugins.py      load_skill, find_actions and call, for every agent
 ```
 
 `lib/` never imports from the other folders, and only `main.py` imports `routers/`.

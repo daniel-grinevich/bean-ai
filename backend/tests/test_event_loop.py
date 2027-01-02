@@ -13,6 +13,7 @@ import time
 from asyncio.events import Handle
 from collections.abc import Callable, Iterator
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage
@@ -24,6 +25,8 @@ from bean_ai_backend.agents.factory import get_agent
 from bean_ai_backend.core.config import agents, model_registry, settings
 from bean_ai_backend.lib.code_repos import forgejo
 from bean_ai_backend.lib.forgejo import ForgejoClient
+from bean_ai_backend.lib.plugins.api_list import parse
+from bean_ai_backend.lib.plugins.openapi import OpenApiSource
 from bean_ai_backend.services.artifacts import text as text_service
 
 
@@ -108,3 +111,21 @@ def test_splitting_in_blocks_changes_no_line(monkeypatch: pytest.MonkeyPatch) ->
     for size in range(1, len(text) + 2):
         monkeypatch.setattr(text_service, "SPLIT_CHARS", size)
         assert list(text_service.to_lines(text)) == text.splitlines()
+
+
+def test_reading_a_services_list_of_actions(busy: list[float]) -> None:
+    parameters = [{"name": f"p{n}", "in": "query", "type": "string"} for n in range(10)]
+    paths = {
+        f"/things/{n}": {"get": {"operationId": f"get{n}", "parameters": parameters}}
+        for n in range(3000)
+    }
+    text = json.dumps({"swagger": "2.0", "paths": paths})
+    source = OpenApiSource(
+        "http://service.test",
+        "/list.json",
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, text=text)),
+    )
+
+    slow = cpu_seconds(lambda: parse(text, str))
+    assert len(asyncio.run(source.actions())) == 3000
+    assert max(busy) < slow / 2
