@@ -5,8 +5,10 @@ import { refDebounced } from '@vueuse/core'
 import { ListboxContent, ListboxFilter, ListboxItem, ListboxRoot } from 'reka-ui'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import AsyncState from '@/components/shared/AsyncState.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
 import HighlightText from '@/components/shared/HighlightText.vue'
+import ListSkeleton from '@/components/shared/skeletons/ListSkeleton.vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useConversations, useConversationSearch } from '@/composables/useConversations'
 import { shortAge } from '@/lib/shortAge'
@@ -30,10 +32,10 @@ const recent = useConversations()
 const search = useConversationSearch(query)
 
 const searching = computed(() => !!typed.value.trim())
-const matches = computed<ConversationMatch[]>(() =>
+const matches = computed<ConversationMatch[] | undefined>(() =>
   searching.value
-    ? (search.data.value ?? [])
-    : (recent.data.value ?? []).slice(0, RECENT).map(({ id, title, updated_at }) => ({
+    ? search.data.value
+    : recent.data.value?.slice(0, RECENT).map(({ id, title, updated_at }) => ({
         id,
         title,
         updated_at,
@@ -41,6 +43,9 @@ const matches = computed<ConversationMatch[]>(() =>
         snippet: null,
       })),
 )
+// Pending, not loading: the first search counts as loading while it waits for you to stop typing.
+// The recent chats need no placeholder; the side panel has loaded them already.
+const loading = computed(() => searching.value && search.isPending.value)
 const error = computed(() => (searching.value ? search.error.value : recent.error.value))
 // Only once the answer is about what's in the box.
 const nothing = computed(
@@ -49,7 +54,7 @@ const nothing = computed(
     query.value === typed.value &&
     search.isSuccess.value &&
     !search.isPlaceholderData.value &&
-    !matches.value.length,
+    !matches.value?.length,
 )
 
 // Enter always opens the first result.
@@ -95,22 +100,35 @@ function newChat() {
             class="h-12 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
           />
         </div>
-        <ErrorState
-          v-if="error"
-          class="m-2"
+        <!-- Everything but the results, which have to be in the listbox below. -->
+        <AsyncState
+          :data="matches"
+          :loading="loading"
           :error="error"
-          title="Couldn't search your chats"
+          :is-empty="() => nothing"
           @retry="searching ? search.refetch() : recent.refetch()"
-        />
-        <p v-else-if="nothing" class="px-4 py-8 text-center text-muted-foreground">
-          No chat mentions “{{ typed.trim() }}”.
-        </p>
+        >
+          <template #loading><ListSkeleton class="p-2" aria-label="Searching" /></template>
+          <template #error="{ error: failure, retry }">
+            <ErrorState
+              class="m-2"
+              :error="failure"
+              title="Couldn't search your chats"
+              @retry="retry"
+            />
+          </template>
+          <template #empty>
+            <p class="px-4 py-8 text-center text-muted-foreground">
+              No chat mentions “{{ typed.trim() }}”.
+            </p>
+          </template>
+        </AsyncState>
         <ListboxContent class="max-h-[min(26rem,60dvh)] overflow-y-auto p-2 empty:hidden">
           <ListboxItem v-if="!searching" value="new" :class="ITEM" @select="newChat">
             <SquarePen class="size-4 text-muted-foreground" aria-hidden="true" /> New chat
           </ListboxItem>
           <ListboxItem
-            v-for="match in error ? [] : matches"
+            v-for="match in matches"
             :key="match.id"
             :value="match.id"
             :class="ITEM"
