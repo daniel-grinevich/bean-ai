@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Who is logged in, at the foot of the side panel, with the settings behind it. The menu works
 // even when the account can't be loaded.
-import { Bookmark, ChevronsUpDown, Monitor, Moon, Settings, Sun } from '@lucide/vue'
+import { Bookmark, ChevronsUpDown, Monitor, Moon, Settings, Sun, Users } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import {
@@ -68,6 +68,9 @@ const nameOf = (me: Me) => me.forgejo_username ?? me.email.split('@')[0] ?? me.e
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="router.push('/memory')"><Bookmark /> Memory</DropdownMenuItem>
+      <DropdownMenuItem v-if="account.data.value?.is_admin" @select="router.push('/admin')">
+        <Users /> Admin
+      </DropdownMenuItem>
       <DropdownMenuItem @select="ui.settingsOpen = true"><Settings /> Settings</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

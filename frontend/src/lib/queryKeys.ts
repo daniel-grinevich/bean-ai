@@ -8,6 +8,14 @@ export const queryKeys = {
   gpuStats: ['gpu-stats'] as const,
   agents: ['agents'] as const,
   memories: ['memories'] as const,
+  admin: {
+    all: ['admin'] as const,
+    people: () => ['admin', 'people'] as const,
+    person: (id: string) => ['admin', 'people', id] as const,
+    groups: () => ['admin', 'groups'] as const,
+    connections: () => ['admin', 'connections'] as const,
+    changes: () => ['admin', 'changes'] as const,
+  },
   conversations: {
     all: ['conversations'] as const,
     list: () => ['conversations', 'list'] as const,

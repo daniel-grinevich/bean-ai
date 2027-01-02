@@ -132,7 +132,7 @@ createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health')
     return json(res, 200, { status: 'ok', model: 'mock (no LLM)' })
   if (req.method === 'GET' && url.pathname === '/api/me')
-    return json(res, 200, { email: 'dev@localhost', forgejo_username: null })
+    return json(res, 200, { email: 'dev@localhost', forgejo_username: null, is_admin: false })
   if (req.method === 'GET' && url.pathname === '/api/models') return json(res, 200, modelList())
   if (url.pathname.startsWith('/api/gpu-lock')) {
     if (req.method === 'POST') lockedUntil = Date.now() + 30 * 60_000
