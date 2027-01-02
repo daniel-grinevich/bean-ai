@@ -79,7 +79,7 @@ def count_lines(text: str) -> int:
     return sum(1 for _ in to_lines(text))
 
 
-def read_lines(text: str, start: int) -> str:
+def read_lines(text: str, start: int, max_chars: int = READ_CHARS) -> str:
     """Numbered lines from `start`, as many as fit, and where to go on."""
     total = count_lines(text)
     if not 1 <= start <= total:
@@ -89,7 +89,7 @@ def read_lines(text: str, start: int) -> str:
     for number, line in enumerate(islice(to_lines(text), start - 1, None), start=start):
         entry = f"{number}: {line}"
         used += len(entry) + 1
-        if used > READ_CHARS:
+        if used > max_chars:
             break
         shown.append(entry)
     end = start + len(shown) - 1

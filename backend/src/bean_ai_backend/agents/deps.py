@@ -14,6 +14,8 @@ from ..lib.plugins import Plugins
 from ..lib.storage import StorageClient
 from ..models.user import User
 from ..services.access.access import Level
+from ..services.chat.budget import Budget
+from ..services.chat.thread import Thread
 
 
 @dataclass
@@ -42,6 +44,9 @@ class AgentDeps:
     # The connections this person has, by name, set by the turn. Anything not in here doesn't exist
     # for them.
     allowed: dict[str, Level] = field(default_factory=dict)
+    # What this turn shows of its chat, set by the turn. Without a turn there is no chat to shorten, so
+    # the default only keeps a run below the biggest models' limits.
+    thread: Thread = field(default_factory=lambda: Thread(Budget(room=900_000)))
     # Facts about the user that a tool noted during this run; the turn shows them under the reply.
     noted: list[UUID] = field(default_factory=list)
 

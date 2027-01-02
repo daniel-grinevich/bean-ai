@@ -54,6 +54,9 @@ TABLES = [
     "user_grants",
     "group_grants",
     "access_changes",
+    "tool_results",
+    "chat_notes",
+    "chat_summaries",
 ]
 ROWS = """
 insert into users (id, zitadel_sub, email, forgejo_username) values
@@ -85,6 +88,12 @@ insert into agent_memories (user_id, content) values
 insert into connections (name, kind, type, auth) values ('forgejo', 'tools', 'openapi', 'per_user');
 insert into user_grants (user_id, connection_id, level)
   select '00000000-0000-0000-0000-00000000a11c', id, 'use' from connections;
+insert into tool_results (conversation_id, number, tool, content, size) values
+  ('00000000-0000-0000-0000-0000000000c1', 1, 'list_files', 'a.py', 4);
+insert into chat_notes (conversation_id, content) values
+  ('00000000-0000-0000-0000-0000000000c1', 'Goal: coffee.');
+insert into chat_summaries (conversation_id, first_position, last_position, content, headline) values
+  ('00000000-0000-0000-0000-0000000000c1', 0, 1, 'They said hi.', 'Greetings');
 """
 
 

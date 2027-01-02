@@ -291,10 +291,15 @@ def test_a_short_answer_is_left_alone() -> None:
     assert fit('{"a": "' + "x" * 5000 + '"}') == '{"a": "' + "x" * 5000 + '"}'
 
 
-def test_a_long_answer_is_cut_and_says_so() -> None:
-    text = fit("x" * 50_000)
+def test_a_long_text_stays_whole_to_be_saved() -> None:
+    diff = "+ x\n" * 50_000
+    assert fit(diff) == diff
+
+
+def test_long_json_is_cut_and_says_so() -> None:
+    text = fit(json.dumps([{"number": n, "title": "x" * 50} for n in range(1_000)]))
     assert len(text) < MAX_ANSWER_CHARS + 200
-    assert f"Cut off after {MAX_ANSWER_CHARS} of 50000 characters" in text
+    assert "Cut off after 8000 of" in text
 
 
 def test_a_long_list_keeps_every_item() -> None:

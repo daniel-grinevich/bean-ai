@@ -1,4 +1,5 @@
-"""How much of an answer reaches the model. Saved tool results will replace fit()."""
+"""Shortens structured answers. Plain text, like a file or a diff, stays whole: when it is too long,
+agents/tools/thread.py saves it, and the model reads it in parts with open_result."""
 
 import json
 
@@ -6,18 +7,19 @@ from .constants import LONG_TEXT, MAX_ANSWER_CHARS, NAMING_FIELDS, SHORT_TEXT
 
 
 def fit(text: str) -> str:
-    """The text, or a shorter version that says so. Slow for a big text, so call it in a thread."""
+    """The text, or a shorter version that says so if it is JSON. Saving that wouldn't help: it is one
+    long line, and asking for less gives a better answer. Slow for a big text, so call it in a thread."""
     if len(text) <= MAX_ANSWER_CHARS:
         return text
-    notes: list[str] = []
     try:
         value = json.loads(text)
     except (ValueError, RecursionError):
-        value = None
-    if isinstance(value, (dict, list)):
-        # Ten issues from Forgejo are 46,000 characters, mostly details about their authors.
-        text = json.dumps(_outline(value), ensure_ascii=False, separators=(",", ":"))
-        notes.append("Long texts and nested details were shortened.")
+        return text
+    if not isinstance(value, (dict, list)):
+        return text
+    # Ten issues from Forgejo are 46,000 characters, mostly details about their authors.
+    text = json.dumps(_outline(value), ensure_ascii=False, separators=(",", ":"))
+    notes = ["Long texts and nested details were shortened."]
     if len(text) > MAX_ANSWER_CHARS:
         notes.append(
             f"Cut off after {MAX_ANSWER_CHARS} of {len(text)} characters. "

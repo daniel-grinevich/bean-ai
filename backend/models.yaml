@@ -8,6 +8,8 @@
 #   label     shown in the model picker
 #   provider  anthropic | openrouter | vllm
 #   model     the provider's model name
+#   context_tokens  what the prompt and the reply may take together. Long chats are summarized to fit.
+#             For a local model: vLLM's --max-model-len, which GET /v1/models shows as max_model_len.
 #   enabled   false hides it everywhere (default true)
 #   settings  passed to Pydantic AI as model settings (max_tokens, temperature, ...)
 
@@ -17,6 +19,7 @@ models:
     label: Claude Sonnet 5
     provider: anthropic
     model: claude-sonnet-5
+    context_tokens: 1000000
     enabled: true
     settings: {max_tokens: 64000}
 
@@ -24,6 +27,7 @@ models:
     label: Claude Opus 5.5
     provider: anthropic
     model: claude-opus-5-5
+    context_tokens: 1000000
     enabled: true
     settings: {max_tokens: 64000}
 
@@ -31,6 +35,7 @@ models:
     label: DeepSeek
     provider: openrouter
     model: deepseek/deepseek-v4.1-flash-1017
+    context_tokens: 1048576
     enabled: true
     settings: {max_tokens: 64000}
 
@@ -38,16 +43,18 @@ models:
     label: GLM 5.3
     provider: openrouter
     model: z-ai/glm-5.3
+    context_tokens: 1048576
     enabled: true
     settings: {max_tokens: 64000}
 
   # Local models on servero7's GPUs. They run one at a time; bean asks vLLM which, and the
   # others show as "not running". `model` must match vLLM's --served-model-name. max_tokens stays small because
-  # the chat and the reply share about 32k tokens.
+  # the chat and the reply share context_tokens.
   - id: qwen3-14b-abliterated
     label: Qwen3 14B uncensored
     provider: vllm
     model: qwen3-14b-abliterated
+    context_tokens: 32768
     enabled: true
     settings: {max_tokens: 8192}
 
@@ -55,6 +62,7 @@ models:
     label: Qwen3 Coder 30B
     provider: vllm
     model: qwen3-coder-30b
+    context_tokens: 24576
     enabled: true
     settings: {max_tokens: 8192}
 
@@ -63,6 +71,7 @@ models:
     label: Qwen3.5 9B long context
     provider: vllm
     model: qwen3.5-9b
+    context_tokens: 65536
     enabled: true
     settings: {max_tokens: 8192}
 
