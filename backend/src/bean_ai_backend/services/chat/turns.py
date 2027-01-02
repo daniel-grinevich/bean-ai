@@ -33,7 +33,7 @@ from . import conversations as conversation_service
 from .files import with_bytes, with_files, without_bytes
 from .model_lock import forget_model
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 
 async def open_conversation(

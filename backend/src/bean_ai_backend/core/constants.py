@@ -24,3 +24,7 @@ MODEL_LOCK_DURATION = timedelta(minutes=30)
 # What the countdown for a model switch starts from. Measured 2026-12-30: 66 s to the coder, 41 s to
 # the 14B.
 MODEL_SWITCH_DURATION = timedelta(seconds=70)
+
+REQUEST_ID_HEADER = "X-Request-ID"
+# Asked for every few seconds, so only their failures are logged.
+QUIET_PATHS = frozenset({"/api/health", "/api/gpu-lock", "/api/gpu-stats"})

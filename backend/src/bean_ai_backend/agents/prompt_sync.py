@@ -5,10 +5,11 @@ from typing import Any, Literal
 import httpx
 
 from ..core.config import agents, model_registry, settings
+from ..core.logs import setup_logging
 from .llms import ModelEntry, Provider
 from .registry import load_instructions
 
-logger = logging.getLogger("bean.prompt_sync")
+logger = logging.getLogger(__name__)
 
 Outcome = Literal["created", "updated", "unchanged"]
 
@@ -87,7 +88,7 @@ def sync_prompts(client: httpx.Client, tag: str) -> bool:
 
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    setup_logging(settings.environment)
     if not settings.phoenix_url:
         logger.error("PHOENIX_URL is not set, so there is nowhere to sync prompts to.")
         return 1

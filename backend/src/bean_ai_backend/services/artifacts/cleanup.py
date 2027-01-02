@@ -12,11 +12,12 @@ from sqlalchemy import delete, func, select
 
 from ...core.config import settings
 from ...core.database import Sessions, make_sessions, open_engine
+from ...core.logs import setup_logging
 from ...lib.storage import StorageClient, StorageError
 from ...models.artifact import Artifact, MessageArtifact
 from .constants import UNUSED_FILE_AGE
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 
 async def delete_unused(sessions: Sessions, storage: StorageClient) -> tuple[int, int]:
@@ -65,5 +66,5 @@ async def run() -> int:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    setup_logging(settings.environment)
     sys.exit(asyncio.run(run()))

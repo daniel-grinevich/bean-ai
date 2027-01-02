@@ -19,8 +19,9 @@ from fastapi import Depends, HTTPException, Request
 from ..models.user import User
 from ..services.users import upsert_from_identity
 from .database import SessionsDep
+from .logs import add_log_context
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 USER_HEADER = "X-Forwarded-User"
 EMAIL_HEADER = "X-Forwarded-Email"
@@ -57,7 +58,9 @@ async def current_user(request: Request, sessions: SessionsDep) -> User:
         )
         raise HTTPException(status_code=401, detail="Not logged in")
     async with sessions.begin() as session:
-        return await upsert_from_identity(session, identity.sub, identity.email)
+        user = await upsert_from_identity(session, identity.sub, identity.email)
+    add_log_context(user_id=user.id)
+    return user
 
 
 CurrentUserDep = Annotated[User, Depends(current_user)]

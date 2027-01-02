@@ -35,10 +35,14 @@ def test_app_starts_and_serves_a_chat_without_an_endpoint(
 
 
 def test_warns_once_that_tracing_is_off(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING, logger="bean"):
+    with caplog.at_level(logging.WARNING, logger="bean_ai_backend"):
         assert setup_tracing(FastAPI()) is None
 
-    [warning] = [r.getMessage() for r in caplog.records if r.name == "bean"]
+    [warning] = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "bean_ai_backend.core.observability"
+    ]
     assert warning.startswith("Tracing is off: OTEL_EXPORTER_OTLP_ENDPOINT is not set")
 
 

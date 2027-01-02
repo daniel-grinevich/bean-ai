@@ -12,7 +12,7 @@ from pydantic_ai import Agent, InstrumentationSettings
 
 from .config import settings
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 
 def build_tracer_provider(endpoint: str, api_key: str = "") -> TracerProvider:

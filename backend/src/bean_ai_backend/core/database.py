@@ -54,6 +54,8 @@ async def open_engine(database_url: str) -> AsyncIterator[AsyncEngine]:
         max_overflow=0,
         pool_timeout=POOL_TIMEOUT_SECONDS,
         pool_pre_ping=True,
+        # Errors would print the values, and with them what people wrote, into the logs.
+        hide_parameters=True,
         connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
     )
     try:
