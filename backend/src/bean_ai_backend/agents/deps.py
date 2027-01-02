@@ -12,6 +12,7 @@ from ..lib.forgejo import Forgejo
 from ..lib.grinder import GrinderClient
 from ..lib.storage import StorageClient
 from ..models.user import User
+from ..services.access.access import Level
 
 
 @dataclass
@@ -35,6 +36,9 @@ class AgentDeps:
     grinder: GrinderClient | None = None
     # The chat this run is in, set by the turn.
     conversation_id: UUID | None = None
+    # The connections this person has, by name, set by the turn. Anything not in here doesn't exist
+    # for them.
+    allowed: dict[str, Level] = field(default_factory=dict)
     # Facts about the user that a tool noted during this run; the turn shows them under the reply.
     noted: list[UUID] = field(default_factory=list)
 

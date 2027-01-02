@@ -30,6 +30,7 @@ from ...schemas.chat_events import (
     MemoryEvent,
     StartEvent,
 )
+from ..access import access
 from ..memory.learning import learn
 from . import conversations as conversation_service
 from .files import with_bytes, with_files, without_bytes
@@ -93,6 +94,9 @@ async def run_turn(
         agent = get_agent(agent_id, model_id)
         entry = model_registry.get(model_id)
         assert entry is not None  # get_agent checked it
+        # Fails closed: if this can't be worked out, the turn stops.
+        async with deps.sessions.begin() as session:
+            deps.allowed = await access.work_out(session, deps.user.id)
         # Fails closed: a file that can't be read stops the turn, so the model never answers without it.
         prompt = await with_files(message, files, deps.storage, entry.provider)
         past = await with_bytes(
