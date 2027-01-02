@@ -48,6 +48,9 @@ TABLES = [
     "personal_memories",
     "message_chunks",
     "agent_memories",
+    "tool_results",
+    "chat_notes",
+    "chat_summaries",
 ]
 ROWS = """
 insert into users (id, zitadel_sub, email, forgejo_username) values
@@ -76,6 +79,12 @@ insert into personal_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Likes tea.');
 insert into agent_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Tests run with pytest.');
+insert into tool_results (conversation_id, number, tool, content, size) values
+  ('00000000-0000-0000-0000-0000000000c1', 1, 'list_files', 'a.py', 4);
+insert into chat_notes (conversation_id, content) values
+  ('00000000-0000-0000-0000-0000000000c1', 'Goal: coffee.');
+insert into chat_summaries (conversation_id, first_position, last_position, content, headline) values
+  ('00000000-0000-0000-0000-0000000000c1', 0, 1, 'They said hi.', 'Greetings');
 """
 
 
