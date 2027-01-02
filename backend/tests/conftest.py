@@ -96,6 +96,7 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STORAGE_URL", "")
     monkeypatch.setenv("GRINDER_URL", "")
     monkeypatch.setenv("GRINDER_API_KEY", "")
+    monkeypatch.setenv("TEMPORAL_ADDRESS", "")
     get_agent.cache_clear()
     yield
     get_agent.cache_clear()

@@ -28,3 +28,7 @@ MODEL_SWITCH_DURATION = timedelta(seconds=70)
 REQUEST_ID_HEADER = "X-Request-ID"
 # Asked for every few seconds, so only their failures are logged.
 QUIET_PATHS = frozenset({"/api/health", "/api/gpu-lock", "/api/gpu-stats"})
+
+# When the nightly jobs start, in settings.timezone.
+NIGHTLY_HOUR = 3
+NIGHTLY_MINUTE = 30

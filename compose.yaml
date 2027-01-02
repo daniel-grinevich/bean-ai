@@ -1,4 +1,5 @@
 # Everything bean needs for development: `docker compose up`, then http://localhost:5173.
+# With the background jobs: `COMPOSE_PROFILES=jobs docker compose up`, and Temporal at http://localhost:8233.
 # Ctrl-C stops all of it. API keys come from backend/.env. Production doesn't use this file.
 name: bean-dev
 
@@ -44,6 +45,8 @@ services:
       STORAGE_ACCESS_KEY_ID: bean
       STORAGE_SECRET_ACCESS_KEY: bean-local
       STORAGE_BUCKET: bean
+      # Only says whether jobs are on; empty without the jobs profile.
+      TEMPORAL_ADDRESS: ${COMPOSE_PROFILES:+temporal:7233}
       UV_PROJECT_ENVIRONMENT: /venv
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
@@ -60,6 +63,37 @@ services:
       start_period: 180s
       start_interval: 1s
       interval: 60s
+
+  # Background jobs, only with the `jobs` profile. Keeps nothing: the worker makes its schedules again.
+  temporal:
+    image: temporalio/temporal:1.9.1
+    profiles: [jobs]
+    command: server start-dev --ip 0.0.0.0 --namespace bean
+    ports: ["127.0.0.1:7233:7233", "127.0.0.1:8233:8233"]
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
+
+  # Edits don't reload it: `docker compose restart worker`.
+  worker:
+    build: { context: backend, target: build }
+    profiles: [jobs]
+    command: uv run --frozen python -m bean_ai_backend.worker
+    environment:
+      DATABASE_URL: postgresql://bean:bean@postgres:5432/bean
+      TEMPORAL_ADDRESS: temporal:7233
+      UV_PROJECT_ENVIRONMENT: /venv
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./backend:/app
+      - backend-venv:/venv
+    depends_on:
+      # It installs the packages that they share.
+      backend: { condition: service_healthy }
+      temporal: { condition: service_healthy }
 
   frontend:
     image: node:24-alpine
