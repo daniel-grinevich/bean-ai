@@ -2,9 +2,10 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .attachments import Attachment
+from .memories import MemoryNote
 
 
 class ChatMessage(BaseModel):
@@ -14,6 +15,8 @@ class ChatMessage(BaseModel):
     model: str | None = None
     # Files sent with it (user messages only).
     attachments: list[Attachment] = []
+    # What bean remembered with this reply (assistant messages only).
+    memories: list[MemoryNote] = []
 
 
 class ConversationSummary(BaseModel):
@@ -28,3 +31,16 @@ class ConversationDetail(BaseModel):
     title: str
     updated_at: datetime
     messages: list[ChatMessage]
+
+
+class ConversationSearch(BaseModel):
+    query: str = Field(max_length=200)
+
+
+class ConversationMatch(BaseModel):
+    id: UUID
+    title: str
+    updated_at: datetime
+    # The newest message that matches, and the text around it. None: only the title matches.
+    position: int | None
+    snippet: str | None

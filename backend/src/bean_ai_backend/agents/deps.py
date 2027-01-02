@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends
 
@@ -8,8 +9,10 @@ from ..core.connections import ConnectionsDep
 from ..core.database import Sessions, SessionsDep
 from ..lib.code_repos import RepoSource
 from ..lib.forgejo import Forgejo
+from ..lib.grinder import GrinderClient
 from ..lib.storage import StorageClient
 from ..models.user import User
+from ..services.access.access import Level
 
 
 @dataclass
@@ -29,6 +32,15 @@ class AgentDeps:
     forgejo: Forgejo | None = None
     # None when STORAGE_URL isn't set; then there are no files either.
     storage: StorageClient | None = None
+    # None when GRINDER_URL or GRINDER_API_KEY isn't set; then earlier chats are searched by words.
+    grinder: GrinderClient | None = None
+    # The chat this run is in, set by the turn.
+    conversation_id: UUID | None = None
+    # The connections this person has, by name, set by the turn. Anything not in here doesn't exist
+    # for them.
+    allowed: dict[str, Level] = field(default_factory=dict)
+    # Facts about the user that a tool noted during this run; the turn shows them under the reply.
+    noted: list[UUID] = field(default_factory=list)
 
 
 def get_agent_deps(
@@ -39,6 +51,7 @@ def get_agent_deps(
         sessions=sessions,
         forgejo=connections.forgejo,
         storage=connections.storage,
+        grinder=connections.grinder,
     )
 
 

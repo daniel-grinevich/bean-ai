@@ -11,16 +11,20 @@ const PATH = '/api/gpu-lock'
 const POLL_MS = 15_000
 const SWITCHING_POLL_MS = 2_000
 
-// Who has the GPUs. Polled, because other people take and release it too.
-export function useGpuLock() {
-  const lock = useApi({
+// Who has the GPUs and what they run. Polled, because other people take and release them too.
+export function useGpuLockStatus() {
+  return useApi({
     queryKey: queryKeys.gpuLock,
     queryFn: () => apiClient(PATH, gpuLock),
     refetchInterval: (query) => (query.state.data?.switching ? SWITCHING_POLL_MS : POLL_MS),
     staleTime: 0,
   })
+}
 
-  // Keeps moving between polls, from what the server last said.
+// The same, with countdowns that keep moving between polls.
+export function useGpuLock() {
+  const lock = useGpuLockStatus()
+
   const secondsLeft = useCountdown(
     () => lock.data.value?.seconds_left,
     () => lock.dataUpdatedAt.value,

@@ -1,4 +1,4 @@
-import { skipToken, useQueryClient } from '@tanstack/vue-query'
+import { keepPreviousData, skipToken, useQueryClient } from '@tanstack/vue-query'
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -8,6 +8,7 @@ import { conversationKey, queryKeys } from '@/lib/queryKeys'
 import { newId, type UiConversation } from '@/lib/types'
 import {
   conversation,
+  conversationMatches,
   conversationSummaries,
   type ConversationSummary,
 } from '@/schemas/conversation'
@@ -37,6 +38,28 @@ export function useConversations() {
   return useApi({
     queryKey: queryKeys.conversations.list(),
     queryFn: () => apiClient('/api/conversations', conversationSummaries),
+  })
+}
+
+// Chats whose title or messages contain the words. The last results stay while the next ones load.
+export function useConversationSearch(query: MaybeRefOrGetter<string>) {
+  return useApi(() => {
+    const text = toValue(query).trim()
+    return {
+      queryKey: queryKeys.conversations.search(text),
+      queryFn: text
+        ? ({ signal }: { signal: AbortSignal }) =>
+            apiClient('/api/conversations/search', conversationMatches, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ query: text }),
+              signal,
+            })
+        : skipToken,
+      placeholderData: text ? keepPreviousData : undefined,
+      // A chat can change between two searches.
+      staleTime: 0,
+    }
   })
 }
 

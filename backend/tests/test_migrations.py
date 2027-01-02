@@ -46,6 +46,7 @@ TABLES = [
     "user_artifacts",
     "message_artifacts",
     "personal_memories",
+    "message_chunks",
     "agent_memories",
 ]
 ROWS = """

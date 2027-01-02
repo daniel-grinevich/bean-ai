@@ -45,22 +45,30 @@ models:
   # others show as "not running". `model` must match vLLM's --served-model-name. max_tokens stays small because
   # the chat and the reply share about 32k tokens.
   - id: qwen3-14b-abliterated
-    label: Qwen3 14B uncensored (local)
+    label: Qwen3 14B uncensored
     provider: vllm
     model: qwen3-14b-abliterated
     enabled: true
     settings: {max_tokens: 8192}
 
   - id: qwen3-coder-30b
-    label: Qwen3 Coder 30B (local)
+    label: Qwen3 Coder 30B
     provider: vllm
     model: qwen3-coder-30b
     enabled: true
     settings: {max_tokens: 8192}
 
+  # Smaller, with room for much more context (64k). Being compared with the coder.
+  - id: qwen3.5-9b
+    label: Qwen3.5 9B long context
+    provider: vllm
+    model: qwen3.5-9b
+    enabled: true
+    settings: {max_tokens: 8192}
+
   # Reasoning, for legal work. Not tested on our GPUs yet.
   - id: gemma-4-26b
-    label: Gemma 4 26B reasoning (local)
+    label: Gemma 4 26B reasoning
     provider: vllm
     model: gemma-4-26b
     enabled: false

@@ -305,3 +305,14 @@
     transform: translateY(1rem);
   }
 }
+
+/* The message a search opened: a line beside it lights up for a moment. */
+.found-message {
+  animation: found-message 3s ease-out;
+}
+@keyframes found-message {
+  0%,
+  50% {
+    box-shadow: -3px 0 0 var(--primary);
+  }
+}

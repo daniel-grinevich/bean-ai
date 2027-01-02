@@ -112,7 +112,7 @@ def test_fails_and_logs_each_agent_when_phoenix_errors(
         transport=httpx.MockTransport(lambda r: httpx.Response(500)),
     )
 
-    with caplog.at_level(logging.ERROR, logger="bean.prompt_sync"):
+    with caplog.at_level(logging.ERROR, logger="bean_ai_backend.agents.prompt_sync"):
         assert not prompt_sync.sync_prompts(broken, "local")
 
     failed = {r.getMessage().split(":")[0] for r in caplog.records}
@@ -123,7 +123,9 @@ def test_exits_1_without_a_phoenix_url(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setattr(settings, "phoenix_url", "")
+    # It would replace pytest's own log handler.
+    monkeypatch.setattr(prompt_sync, "setup_logging", lambda environment: None)
 
-    with caplog.at_level(logging.ERROR, logger="bean.prompt_sync"):
+    with caplog.at_level(logging.ERROR, logger="bean_ai_backend.agents.prompt_sync"):
         assert prompt_sync.main() == 1
     assert "PHOENIX_URL is not set" in caplog.text

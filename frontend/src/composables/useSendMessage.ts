@@ -117,6 +117,9 @@ export function useSendMessage() {
           } else if (ev.event === 'delta') {
             const delta = ev.data.text
             patchMessage(id, reply.id, (m) => ({ content: m.content + delta }))
+          } else if (ev.event === 'memory') {
+            const { saved, problem } = ev.data
+            patchMessage(id, reply.id, () => ({ memories: saved, memoryProblem: problem }))
           } else if (ev.event === 'error') {
             throw new StreamError(ev.data.message)
           } else if (ev.event === 'done') {

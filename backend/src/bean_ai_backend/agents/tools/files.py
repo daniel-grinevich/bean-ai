@@ -4,6 +4,7 @@ Long files aren't in the prompt (services/chat/files.py), so this is how an agen
 answer is capped at READ_CHARS, about 2,000 tokens.
 """
 
+import asyncio
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -29,7 +30,8 @@ async def read_attachment(
         file_id: The id next to the file's name.
         start_line: The first line to read.
     """
-    return read_lines(await _text(ctx.deps, file_id), start_line)
+    text = await _text(ctx.deps, file_id)
+    return await asyncio.to_thread(read_lines, text, start_line)
 
 
 @file_tools.tool
@@ -43,7 +45,8 @@ async def search_attachment(
         file_id: The id next to the file's name.
         query: The word or phrase to look for.
     """
-    return search_lines(await _text(ctx.deps, file_id), query)
+    text = await _text(ctx.deps, file_id)
+    return await asyncio.to_thread(search_lines, text, query)
 
 
 async def _text(deps: AgentDeps, file_id: UUID) -> str:

@@ -5,11 +5,15 @@ export const queryKeys = {
   health: ['health'] as const,
   models: ['models'] as const,
   gpuLock: ['gpu-lock'] as const,
+  gpuStats: ['gpu-stats'] as const,
   agents: ['agents'] as const,
+  memories: ['memories'] as const,
   conversations: {
     all: ['conversations'] as const,
     list: () => ['conversations', 'list'] as const,
+    details: () => ['conversations', 'detail'] as const,
     detail: (id: string) => ['conversations', 'detail', id] as const,
+    search: (query: string) => ['conversations', 'search', query] as const,
     // A new chat's messages, from the first send until the server gives the conversation an id.
     draft: () => ['conversations', 'draft'] as const,
   },

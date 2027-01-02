@@ -53,6 +53,7 @@ def test_models_availability_follows_keys(
         "z-ai/glm-5.3",
         LOCAL,
         "qwen3-coder-30b",
+        "qwen3.5-9b",
     ]
     assert body["models"][0] == {
         "id": CLAUDE,
@@ -76,6 +77,7 @@ def test_models_availability_follows_keys(
         "z-ai/glm-5.3": False,
         LOCAL: True,
         "qwen3-coder-30b": False,  # the GPUs run one at a time
+        "qwen3.5-9b": False,
     }
 
 

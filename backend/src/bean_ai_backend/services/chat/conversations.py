@@ -57,7 +57,11 @@ async def get(
     stmt = (
         select(Conversation)
         .where(Conversation.id == conversation_id, Conversation.user_id == user_id)
-        .options(selectinload(Conversation.messages).selectinload(Message.artifacts))
+        .options(
+            selectinload(Conversation.messages).options(
+                selectinload(Message.artifacts), selectinload(Message.memories)
+            )
+        )
     )
     return await session.scalar(stmt)
 
@@ -116,8 +120,9 @@ async def record_turn(
     history: list[ModelMessage],
     model: str,
     files: Sequence[Artifact] = (),
-) -> None:
+) -> UUID:
     """Save one completed turn: the new history, the two displayed messages and the user's files.
+    Returns the id of the reply.
 
     Raises ConversationNotFound if the conversation was deleted while the reply streamed.
     """
@@ -140,20 +145,17 @@ async def record_turn(
     question = Message(
         conversation_id=conversation_id, position=position, role="user", content=user
     )
-    session.add_all(
-        [
-            question,
-            Message(
-                conversation_id=conversation_id,
-                position=position + 1,
-                role="assistant",
-                content=reply,
-                model=model,
-            ),
-        ]
+    answer = Message(
+        conversation_id=conversation_id,
+        position=position + 1,
+        role="assistant",
+        content=reply,
+        model=model,
     )
+    session.add_all([question, answer])
     await session.flush()
     session.add_all(
         MessageArtifact(message_id=question.id, artifact_id=f.id) for f in files
     )
     await session.flush()
+    return answer.id

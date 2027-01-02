@@ -2,6 +2,7 @@
 // events in its response (backend/src/bean_ai_backend/chat/service.py).
 import * as z from 'zod/mini'
 import { ATTACHMENTS_MAX } from './attachment'
+import { memoryNote } from './memory'
 
 export const MESSAGE_MAX_LENGTH = 8000
 
@@ -20,8 +21,12 @@ export const streamEvent = z.discriminatedUnion('event', [
     data: z.object({ conversation_id: z.uuid(), model: z.string() }),
   }),
   z.object({ event: z.literal('delta'), data: z.object({ text: z.string() }) }),
+  z.object({
+    event: z.literal('memory'),
+    data: z.object({ saved: z.array(memoryNote), problem: z.nullable(z.string()) }),
+  }),
   z.object({ event: z.literal('done'), data: z.object({}) }),
   z.object({ event: z.literal('error'), data: z.object({ message: z.string() }) }),
 ])
 export type StreamEvent = z.infer<typeof streamEvent>
-export const STREAM_EVENTS: readonly string[] = ['start', 'delta', 'done', 'error']
+export const STREAM_EVENTS: readonly string[] = ['start', 'delta', 'memory', 'done', 'error']

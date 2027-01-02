@@ -12,7 +12,7 @@ from ..schemas.attachments import Attachment
 from ..services.artifacts import files as service
 from ..services.artifacts.constants import MAX_FILE_BYTES
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 

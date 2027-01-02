@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatGreeting from '@/components/chat/ChatGreeting.vue'
@@ -27,6 +27,7 @@ import { useDiscardFailedTurn, useSendMessage } from '@/composables/useSendMessa
 import { useViewTransition } from '@/composables/useViewTransition'
 import { ApiError } from '@/lib/apiError'
 import { EXAMPLE_PROMPTS } from '@/lib/examplePrompts'
+import { positionInHash } from '@/router'
 import type { Attachment } from '@/schemas/attachment'
 import { useChatStore } from '@/stores/chat'
 
@@ -34,6 +35,7 @@ const props = defineProps<{ conversationId?: string }>()
 
 const chat = useChatStore()
 const router = useRouter()
+const route = useRoute()
 const id = computed(() => props.conversationId ?? null)
 
 const conversation = useConversation(id)
@@ -140,6 +142,7 @@ watch(
         <MessageList
           class="[view-transition-name:thread]"
           :messages="data.messages"
+          :jump-to="positionInHash(route.hash)"
           :streaming="streamingHere"
           :can-retry="!chat.isStreaming"
           @retry="onRetry"

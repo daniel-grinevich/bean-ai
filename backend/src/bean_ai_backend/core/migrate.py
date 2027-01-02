@@ -18,8 +18,9 @@ from .constants import (
     MIGRATION_LOCK_TIMEOUT,
 )
 from .database import open_engine
+from .logs import setup_logging
 
-logger = logging.getLogger("bean")
+logger = logging.getLogger(__name__)
 
 
 class SchemaMismatch(RuntimeError):
@@ -90,7 +91,7 @@ async def _main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    setup_logging(settings.environment)
     if not settings.database_url:
         sys.exit("DATABASE_URL is not set")
     asyncio.run(_main())

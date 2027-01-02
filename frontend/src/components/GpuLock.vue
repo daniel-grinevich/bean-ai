@@ -1,15 +1,18 @@
 <script setup lang="ts">
-// Who has the GPUs, how long for, and the button to take or release them.
-import { watch } from 'vue'
+// Who has the GPUs and how long for. It opens a panel with the padlock, the button to take or release
+// them, and the readings.
+import { Lock, LockOpen } from '@lucide/vue'
+import { computed, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
+import AsciiLock from '@/components/gpus/AsciiLock.vue'
+import GpuReadings from '@/components/gpus/GpuReadings.vue'
 import AsciiSpinner from '@/components/shared/AsciiSpinner.vue'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import CountdownText from '@/components/shared/CountdownText.vue'
-import StatusLabel from '@/components/shared/StatusLabel.vue'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useGpuLock, useReleaseGpuLock, useTakeGpuLock } from '@/composables/useGpuLock'
 import { useModelLabel } from '@/composables/useModels'
 import { queryKeys } from '@/lib/queryKeys'
@@ -22,6 +25,12 @@ const { lock, secondsLeft, switching, switchSecondsLeft } = useGpuLock()
 const take = useTakeGpuLock()
 const release = useReleaseGpuLock()
 const modelLabel = useModelLabel()
+
+function change() {
+  if (lock.data.value?.holder?.is_you) release.mutate()
+  else take.mutate()
+}
+const changing = computed(() => take.isPending.value || release.isPending.value)
 
 // Say how a switch ended. If the new model doesn't start, the GPUs load the old one again, so what
 // counts is the first model we saw loading.
@@ -54,6 +63,17 @@ watch(
   },
   { immediate: true },
 )
+
+function action({ online, holder }: GpuLock) {
+  if (holder?.is_you) return 'Release'
+  return online && !holder ? 'Take' : null
+}
+
+function note({ online, holder }: GpuLock) {
+  if (!online) return "Local models can't be used right now."
+  if (!holder) return 'Your next message takes the lock.'
+  return holder.is_you ? 'Each message gives you 30 more minutes.' : 'You can still chat with it.'
+}
 
 function owner({ online, holder }: GpuLock) {
   if (!online) return 'GPUs offline'
@@ -93,54 +113,56 @@ function owner({ online, holder }: GpuLock) {
         <span v-else>almost there…</span>
       </p>
       <div v-else class="flex min-w-0 items-center gap-2 text-muted-foreground">
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <StatusLabel :on="data.online" tabindex="0" class="rounded-sm">
-              <span
-                class="max-w-48 truncate"
-                :class="{
-                  'text-foreground': data.holder?.is_you,
-                  'max-sm:sr-only': data.holder,
-                }"
-                >{{ owner(data) }}</span
-              >
-              <CountdownText
-                v-if="secondsLeft !== null"
-                :seconds="secondsLeft"
-                aria-label="Time left"
-                :class="{ 'text-primary': data.holder?.is_you }"
-              />
-            </StatusLabel>
-          </TooltipTrigger>
-          <TooltipContent class="max-w-64">
-            <template v-if="!data.online">Local models can't be used right now.</template>
-            <template v-else>
-              Running {{ modelLabel(data.model_id) }}.
-              <template v-if="data.holder?.is_you">
-                Each message to a local model gives you another 30 minutes.
-              </template>
-              <template v-else-if="data.holder">You can still chat with this model.</template>
-            </template>
-          </TooltipContent>
-        </Tooltip>
-        <Button
-          v-if="data.holder?.is_you"
-          size="sm"
-          variant="outline"
-          :disabled="release.isPending.value"
-          @click="release.mutate()"
-        >
-          Release
-        </Button>
-        <Button
-          v-else-if="data.online && !data.holder"
-          size="sm"
-          variant="outline"
-          :disabled="take.isPending.value"
-          @click="take.mutate()"
-        >
-          Take
-        </Button>
+        <Popover>
+          <PopoverTrigger
+            class="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-[0.8125rem] outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <component
+              :is="data.holder ? Lock : LockOpen"
+              class="size-3.5 shrink-0"
+              :class="data.online ? 'text-primary' : 'text-muted-foreground/50'"
+              aria-hidden="true"
+            />
+            <span
+              class="max-w-48 truncate"
+              :class="{ 'text-foreground': data.holder?.is_you, 'max-sm:sr-only': data.holder }"
+              >{{ owner(data) }}</span
+            >
+            <CountdownText
+              v-if="secondsLeft !== null"
+              :seconds="secondsLeft"
+              aria-label="Time left"
+              :class="{ 'text-primary': data.holder?.is_you }"
+            />
+          </PopoverTrigger>
+          <PopoverContent
+            class="w-80 max-w-[calc(100vw-1rem)]"
+            aria-label="GPUs"
+            @open-auto-focus.prevent
+          >
+            <div class="flex items-center gap-4 bg-account px-4 py-3 text-white">
+              <AsciiLock :locked="!!data.holder" class="shrink-0" />
+              <div class="min-w-0">
+                <p class="font-display text-sm leading-tight text-balance">{{ owner(data) }}</p>
+                <p v-if="data.model_id" class="mt-2 text-[0.8125rem] font-medium">
+                  {{ modelLabel(data.model_id) }}
+                </p>
+                <p class="mt-0.5 text-xs leading-snug text-pretty text-white/80">
+                  {{ note(data) }}
+                </p>
+                <Button
+                  v-if="action(data)"
+                  size="xs"
+                  class="mt-2.5 bg-white text-account hover:bg-white/90"
+                  :disabled="changing"
+                  @click="change"
+                  >{{ action(data) }}</Button
+                >
+              </div>
+            </div>
+            <GpuReadings />
+          </PopoverContent>
+        </Popover>
       </div>
     </template>
   </AsyncState>

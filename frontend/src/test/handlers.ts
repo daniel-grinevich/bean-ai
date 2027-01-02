@@ -1,11 +1,12 @@
 // MSW handlers for the bean API, backed by in-memory state that resetApi() restores between tests.
 import { delay, http, HttpResponse } from 'msw'
 import { chatRequest } from '@/schemas/chat'
-import type { Conversation } from '@/schemas/conversation'
+import type { Conversation, ConversationMatch } from '@/schemas/conversation'
 import {
   AGENTS,
   CONVERSATION,
   GPU_LOCK,
+  GPU_STATS,
   HEALTH,
   MODELS,
   NEW_CONVERSATION_ID,
@@ -58,6 +59,7 @@ export const handlers = [
     }),
   ),
   http.delete('/api/gpu-lock', () => HttpResponse.json(GPU_LOCK)),
+  http.get('/api/gpu-stats', () => HttpResponse.json(GPU_STATS)),
   http.get('/api/agents', () => HttpResponse.json(AGENTS)),
   http.get('/api/conversations', () =>
     HttpResponse.json(
@@ -66,6 +68,20 @@ export const handlers = [
         .map(summary),
     ),
   ),
+  http.post('/api/conversations/search', async ({ request }) => {
+    const { query } = (await request.json()) as { query: string }
+    const has = (text: string) => text.toLowerCase().includes(query.toLowerCase())
+    return HttpResponse.json(
+      [...conversations.values()].flatMap((c): ConversationMatch[] => {
+        const position = c.messages.findLastIndex((m) => has(m.content))
+        if (position < 0 && !has(c.title)) return []
+        const { id, title, updated_at } = c
+        return position < 0
+          ? [{ id, title, updated_at, position: null, snippet: null }]
+          : [{ id, title, updated_at, position, snippet: c.messages[position]!.content }]
+      }),
+    )
+  }),
   http.get('/api/conversations/:id', ({ params }) => {
     const c = conversations.get(String(params.id))
     return c ? HttpResponse.json(c) : notFound()

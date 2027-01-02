@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { UiMessage } from '@/lib/types'
 import AttachmentChip from './AttachmentChip.vue'
+import MemoryNotes from './MemoryNotes.vue'
 import MarkdownContent from './MarkdownContent.vue'
 
 const props = defineProps<{ message: UiMessage; canRetry: boolean }>()
@@ -89,6 +90,8 @@ async function copyMessage() {
           <TooltipContent>Copy message</TooltipContent>
         </Tooltip>
       </div>
+
+      <MemoryNotes class="mt-2" :message="message" />
     </div>
   </article>
 </template>

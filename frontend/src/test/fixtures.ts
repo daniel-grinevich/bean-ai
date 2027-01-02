@@ -2,6 +2,7 @@
 import type { AgentList } from '@/schemas/agent'
 import type { Conversation } from '@/schemas/conversation'
 import type { GpuLock } from '@/schemas/gpuLock'
+import type { GpuStats } from '@/schemas/gpuStats'
 import type { Health } from '@/schemas/health'
 import type { ModelList } from '@/schemas/model'
 
@@ -29,6 +30,23 @@ export const GPU_LOCK: GpuLock = {
   seconds_left: null,
   switching: null,
   switchable: [],
+}
+
+export const GPU_STATS: GpuStats = {
+  cards: [
+    {
+      index: 0,
+      name: 'NVIDIA GeForce RTX 3060',
+      celsius: 84,
+      load: 0.97,
+      fan: 0.7,
+      memory_used_bytes: 10.5 * 1024 ** 3,
+      memory_total_bytes: 12 * 1024 ** 3,
+      watts: 158,
+      watts_limit: 170,
+    },
+  ],
+  tokens_per_second: 74.6,
 }
 
 export const HEALTH: Health = { status: 'ok', model: 'claude-sonnet-5' }

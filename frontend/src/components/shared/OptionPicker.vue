@@ -7,6 +7,7 @@ import { computed } from 'vue'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectLabel,
   SelectTrigger,
@@ -25,6 +26,8 @@ const props = defineProps<{
   loading: boolean
   error: Error | null
   isDisabled?: (option: T) => boolean
+  // The heading an option goes under, in the order they first appear. Default: all under `label`.
+  groupOf?: (option: T) => string
 }>()
 const selected = defineModel<string | null>({ required: true })
 const emit = defineEmits<{ retry: [] }>()
@@ -35,6 +38,15 @@ defineSlots<{
 }>()
 
 const current = computed(() => props.options?.find((o) => o.id === selected.value))
+
+const groups = computed(() => {
+  const byName = new Map<string, T[]>()
+  for (const option of props.options ?? []) {
+    const name = props.groupOf?.(option) ?? props.label
+    byName.set(name, [...(byName.get(name) ?? []), option])
+  }
+  return byName
+})
 
 function choose(value: AcceptableValue) {
   if (typeof value === 'string') selected.value = value
@@ -55,7 +67,7 @@ function choose(value: AcceptableValue) {
     <template #error="{ error: failure, retry }">
       <PickerError :label="`${label}s`" :error="failure" @retry="retry" />
     </template>
-    <template #default="{ data }">
+    <template #default>
       <Select :model-value="selected ?? undefined" @update:model-value="choose">
         <SelectTrigger
           size="sm"
@@ -72,11 +84,29 @@ function choose(value: AcceptableValue) {
             <template v-else>{{ label }}</template>
           </SelectValue>
         </SelectTrigger>
-        <SelectContent position="popper" align="start" class="min-w-60">
-          <SelectLabel>{{ label }}</SelectLabel>
-          <SelectItem v-for="o in data" :key="o.id" :value="o.id" :disabled="isDisabled?.(o)">
-            <slot name="option" :option="o" />
-          </SelectItem>
+        <SelectContent
+          position="popper"
+          align="start"
+          :collision-padding="12"
+          class="w-80 max-w-[calc(100vw-1.5rem)]"
+        >
+          <SelectGroup
+            v-for="[name, items] in groups"
+            :key="name"
+            class="border-border not-first:border-t"
+          >
+            <SelectLabel class="px-2 pt-1.5 font-medium">{{ name }}</SelectLabel>
+            <!-- The option gets the whole row, up to the check mark. -->
+            <SelectItem
+              v-for="o in items"
+              :key="o.id"
+              :value="o.id"
+              :disabled="isDisabled?.(o)"
+              class="py-1.5 pl-2 *:[span]:last:w-full"
+            >
+              <slot name="option" :option="o" />
+            </SelectItem>
+          </SelectGroup>
         </SelectContent>
       </Select>
     </template>

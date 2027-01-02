@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Cloud, Server } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import OptionPicker from '@/components/shared/OptionPicker.vue'
 import {
@@ -34,12 +35,19 @@ const canSwitchTo = (m: ModelInfo) =>
   !otherHolder.value &&
   !!lock.data.value?.switchable.includes(m.id)
 
+const isLocal = (m: ModelInfo) => m.provider === 'vllm'
+const options = computed(() => {
+  const all = models.data.value?.models
+  return all && [...all.filter(isLocal), ...all.filter((m) => !isLocal(m))]
+})
+
 function note(m: ModelInfo) {
-  if (m.available) return m.provider === 'vllm' ? 'running' : ''
-  if (m.provider !== 'vllm') return 'key not set'
+  if (m.available) return isLocal(m) ? 'running' : ''
+  if (!isLocal(m)) return 'key not set'
   if (lock.data.value?.switching) {
     return lock.data.value.switching.model_id === m.id ? 'loading…' : 'GPUs busy'
   }
+  if (lock.data.value?.online === false) return 'GPUs not answering'
   if (canSwitchTo(m)) return 'switch, about 1 min'
   return otherHolder.value ? `${otherHolder.value} has the GPUs` : 'not running'
 }
@@ -71,16 +79,34 @@ function confirmSwitch() {
   <OptionPicker
     v-model="selected"
     label="Model"
-    :options="models.data.value?.models"
+    :options="options"
+    :group-of="(m) => (isLocal(m) ? 'Local' : 'Cloud')"
     :loading="models.isLoading.value"
     :error="models.error.value"
     :is-disabled="(m) => !m.available && !canSwitchTo(m)"
     @retry="models.refetch()"
   >
-    <template #value="{ option }">{{ option.label }}</template>
+    <template #value="{ option }">
+      <component
+        :is="isLocal(option) ? Server : Cloud"
+        class="mr-1.5 inline size-3.5 align-[-0.15em]"
+        role="img"
+        :aria-label="isLocal(option) ? 'Local' : 'Cloud'"
+      />{{ option.label }}
+    </template>
     <template #option="{ option }">
-      {{ option.label }}
-      <span v-if="note(option)" class="text-xs text-muted-foreground">{{ note(option) }}</span>
+      <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
+      <span
+        v-if="note(option)"
+        class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <span
+          v-if="isLocal(option) && option.available"
+          class="size-1.5 rounded-full bg-primary"
+          aria-hidden="true"
+        />
+        {{ note(option) }}
+      </span>
     </template>
   </OptionPicker>
 

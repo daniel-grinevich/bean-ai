@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useHotkey } from '@tanstack/vue-hotkeys'
+import ChatSearch from '@/components/ChatSearch.vue'
 import ConversationSidebar from '@/components/ConversationSidebar.vue'
 import SettingsDialog from '@/components/SettingsDialog.vue'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
@@ -16,7 +17,7 @@ const { newChat } = useAppActions()
 useThemeClass()
 
 // Global shortcuts. Enter/Shift+Enter live on the composer; ⌘B (toggle sidebar) is SidebarProvider's.
-useHotkey('Mod+K', () => void newChat())
+useHotkey('Mod+K', () => (ui.searchOpen = !ui.searchOpen))
 useHotkey('/', focusComposer)
 useHotkey(
   'Escape',
@@ -48,6 +49,7 @@ useHotkey(
       </SidebarInset>
     </SidebarProvider>
     <SettingsDialog />
+    <ChatSearch @new-chat="newChat" />
     <Toaster rich-colors close-button position="top-center" />
   </TooltipProvider>
 </template>

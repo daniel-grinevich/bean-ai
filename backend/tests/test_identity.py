@@ -22,10 +22,6 @@ PROTECTED = [
 ]
 
 
-async def echo(messages: list[ModelMessage], info: AgentInfo):
-    yield "hi"
-
-
 def chat(client: TestClient, message: str, **kwargs) -> list[tuple[str, dict]]:
     res = client.post("/api/chat", json={"message": message}, **kwargs)
     assert res.status_code == 200, res.text
@@ -36,15 +32,6 @@ def chat(client: TestClient, message: str, **kwargs) -> list[tuple[str, dict]]:
             (name.removeprefix("event: "), json.loads(data.removeprefix("data: ")))
         )
     return out
-
-
-@pytest.fixture
-def fake_model(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
-    with get_agent(agents.default, model_registry.default).override(
-        model=FunctionModel(stream_function=echo)
-    ):
-        yield
 
 
 @pytest.mark.parametrize(("method", "path"), PROTECTED)

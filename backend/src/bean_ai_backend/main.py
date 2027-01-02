@@ -1,3 +1,4 @@
+import gc
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,11 +12,23 @@ from .core.auth import current_user
 from .core.config import settings
 from .core.connections import open_connections
 from .core.database import make_sessions, open_engine
+from .core.logs import RequestLogs, setup_logging
 from .core.migrate import migrate
 from .core.observability import setup_tracing
-from .routers import agents, attachments, chat, conversations, gpu_lock, health, users
+from .routers import (
+    agents,
+    attachments,
+    chat,
+    conversations,
+    gpu_lock,
+    gpu_stats,
+    health,
+    memories,
+    users,
+)
 
-logger = logging.getLogger("bean")
+setup_logging(settings.environment)
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -32,7 +45,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await migrate(engine)
         app.state.sessions = make_sessions(engine)
         app.state.connections = connections
+        # A full garbage collection stops everything, and most of what it checks is code loaded at
+        # startup. Frozen objects are skipped.
+        gc.freeze()
         yield
+        gc.unfreeze()
 
 
 app = FastAPI(title="Bean AI", lifespan=lifespan)
@@ -43,6 +60,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Added last, so it's the outermost and sees every request.
+app.add_middleware(RequestLogs)
 
 
 # TimeoutError: no pooled connection was free in time.
@@ -60,6 +79,8 @@ app.include_router(health.router, prefix="/api")
 app.include_router(users.router, prefix="/api", dependencies=logged_in)
 app.include_router(agents.router, prefix="/api", dependencies=logged_in)
 app.include_router(gpu_lock.router, prefix="/api", dependencies=logged_in)
+app.include_router(gpu_stats.router, prefix="/api", dependencies=logged_in)
+app.include_router(memories.router, prefix="/api", dependencies=logged_in)
 app.include_router(conversations.router, prefix="/api", dependencies=logged_in)
 app.include_router(attachments.router, prefix="/api", dependencies=logged_in)
 app.include_router(chat.router, prefix="/api", dependencies=logged_in)

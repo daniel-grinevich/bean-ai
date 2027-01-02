@@ -21,9 +21,9 @@ const selected = computed({ get: () => current.value, set: (id) => (ui.agent = i
   >
     <template #value="{ option }">{{ agentName(option.id) }}</template>
     <template #option="{ option }">
-      <span class="flex flex-col">
-        <span>{{ agentName(option.id) }}</span>
-        <span v-if="option.description" class="text-xs text-muted-foreground">
+      <span class="flex flex-col gap-0.5">
+        <span class="font-medium">{{ agentName(option.id) }}</span>
+        <span v-if="option.description" class="line-clamp-2 text-xs text-muted-foreground">
           {{ option.description }}
         </span>
       </span>

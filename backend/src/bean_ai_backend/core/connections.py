@@ -6,6 +6,8 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from ..lib.forgejo import Forgejo
+from ..lib.grinder import GrinderClient
+from ..lib.prometheus import PrometheusClient
 from ..lib.storage import StorageClient
 from ..lib.vllm import VllmClient
 
@@ -17,6 +19,8 @@ class Connections:
     forgejo: Forgejo | None
     vllm: VllmClient | None
     storage: StorageClient | None
+    prometheus: PrometheusClient | None = None
+    grinder: GrinderClient | None = None
 
 
 @asynccontextmanager
@@ -26,6 +30,8 @@ async def open_connections() -> AsyncIterator[Connections]:
         forgejo=Forgejo.from_env(),
         vllm=VllmClient.from_env(),
         storage=StorageClient.from_env(),
+        prometheus=PrometheusClient.from_env(),
+        grinder=GrinderClient.from_env(),
     )
 
     async with AsyncExitStack() as stack:
