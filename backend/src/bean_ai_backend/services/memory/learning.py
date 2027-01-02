@@ -9,6 +9,7 @@ from pydantic_ai.models import Model
 
 from ...agents.learner import find_facts
 from ...agents.llms import Provider
+from ...core.clock import today
 from ...core.database import Sessions
 from ...schemas.memories import MemoryNote
 from . import memories as service
@@ -50,11 +51,13 @@ async def learn(
         async with sessions.begin() as session:
             known = await service.every_fact(session, user_id)
         async with asyncio.timeout(LEARN_TIMEOUT_SECONDS):
-            facts = await find_facts(model, provider, message, known)
+            facts = await find_facts(model, provider, message, known, today())
         for fact in facts:
             try:
                 async with sessions.begin() as session:
-                    if id := await service.write(session, user_id, "user", fact):
+                    if id := await service.write(
+                        session, user_id, "user", fact.content, fact.ends_on
+                    ):
                         ids.append(id)
             except service.MemoryIsSecret:
                 # Without the fact: logs aren't a place for passwords either.

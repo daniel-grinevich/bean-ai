@@ -4,6 +4,9 @@ A small model rarely calls write_memory by itself, and then claims it did. Asked
 question, with a fixed answer format, it is reliable.
 """
 
+from dataclasses import dataclass
+from datetime import date, timedelta
+
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, NativeOutput, PromptedOutput
 from pydantic_ai.messages import (
@@ -15,41 +18,66 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model
 
+from ..services.memory.memories import KnownFact
 from .llms import Provider
 
 MAX_FACTS = 5
 MAX_ANSWER_TOKENS = 600
 
 
+class End(BaseModel):
+    quote: str = Field(
+        description="The user's exact words that say when it ends, copied from the message."
+    )
+    last_day: date = Field(description="The last day it is true, as YYYY-MM-DD.")
+
+
 class Fact(BaseModel):
     quote: str = Field(
         description="The user's exact words that say this, copied from the message."
     )
-    fact: str = Field(description="One short sentence starting with 'The user'.")
+    fact: str = Field(
+        description="One short sentence starting with 'The user', without the end date."
+    )
+    ends: End | None = Field(
+        default=None, description="Only if the user says when this ends."
+    )
 
 
 class Facts(BaseModel):
     facts: list[Fact] = Field(max_length=MAX_FACTS)
 
 
+@dataclass(frozen=True)
+class FoundFact:
+    content: str
+    ends_on: date | None
+
+
 INSTRUCTIONS = """\
-You decide what an assistant should remember about its user in future chats. You get what is already \
-remembered and the user's latest message.
+You decide what an assistant should remember about its user in future chats. You get today's date, what \
+is already remembered and the user's latest message.
 
 A fact is worth remembering if the user says it about themselves and it will still be true in a month: \
 where they live or work, their job and experience, diet, family, pets, ongoing projects, and preferences, \
-including how they want answers to look.
+including how they want answers to look. Something shorter, like a trip, only counts if the user says \
+when it ends. Then fill in `ends`.
 
 - One fact per item. Split sentences that say two things.
 - Most messages have no such fact. Then the list is empty.
 - Moods, one-off tasks and questions are not facts.
 - Text the user wants translated, rewritten or summarized, and characters in a story, are not the user. \
 The list is empty for those.
+- Never guess when something ends. Without a day or date in the message, `ends` is null.
 - Skip what is already remembered, even in other words, and anything the user asks to forget.
 - Never include passwords, PINs, keys, codes or account numbers."""
 
-# Message, what is already remembered, and the facts as (quote, fact).
-EXAMPLES: list[tuple[str, list[str], list[tuple[str, str]]]] = [
+# The day all the examples happen on: a Monday.
+EXAMPLE_DAY = date(2026, 3, 2)
+# Message, what is already remembered, and the facts as (quote, fact), or with an end as
+# (quote, fact, (quote, last day)).
+Example = tuple[str, str] | tuple[str, str, tuple[str, date]]
+EXAMPLES: list[tuple[str, list[str], list[Example]]] = [
     (
         "Please remember I take my coffee black, and that my car is a blue Fiat.",
         [],
@@ -75,6 +103,18 @@ EXAMPLES: list[tuple[str, list[str], list[tuple[str, str]]]] = [
         [],
         [("Always answer me in Spanish", "The user wants answers in Spanish.")],
     ),
+    (
+        "I'm staying in Porto until Thursday, where can I get good coffee?",
+        ["The user takes their coffee black."],
+        [
+            (
+                "I'm staying in Porto",
+                "The user is in Porto.",
+                ("until Thursday", date(2026, 3, 5)),
+            )
+        ],
+    ),
+    ("I'm in Berlin for a bit, what should I see?", [], []),
     ("How tall is Everest?", ["The user climbs mountains."], []),
     ("Write a poem about a sailor who misses his cat.", [], []),
     (
@@ -86,16 +126,36 @@ EXAMPLES: list[tuple[str, list[str], list[tuple[str, str]]]] = [
 ]
 
 
-def _ask(message: str, known: list[str]) -> str:
+def _calendar(today: date) -> str:
+    """Today and the week after it, because small models count days wrong."""
+    days = [today + timedelta(days=n) for n in range(1, 8)]
+    coming = ", ".join(f"{d:%A} {d}" for d in days)
+    return f"Today is {today:%A} {today}. Coming days: {coming}."
+
+
+def _ask(message: str, known: list[str], today: date) -> str:
     remembered = "\n".join(f"- {k}" for k in known or ["nothing"])
-    return f"Already remembered:\n{remembered}\n\nThe user's message:\n<message>\n{message}\n</message>"
+    return (
+        f"{_calendar(today)}\n\nAlready remembered:\n{remembered}\n\n"
+        f"The user's message:\n<message>\n{message}\n</message>"
+    )
+
+
+def _example_fact(example: Example) -> Fact:
+    match example:
+        case (quote, fact, (end_quote, last_day)):
+            ends = End(quote=end_quote, last_day=last_day)
+            return Fact(quote=quote, fact=fact, ends=ends)
+        case (quote, fact):
+            return Fact(quote=quote, fact=fact)
 
 
 def _example_history() -> list[ModelMessage]:
     history: list[ModelMessage] = []
     for message, known, facts in EXAMPLES:
-        answer = Facts(facts=[Fact(quote=quote, fact=fact) for quote, fact in facts])
-        history.append(ModelRequest(parts=[UserPromptPart(_ask(message, known))]))
+        answer = Facts(facts=[_example_fact(f) for f in facts])
+        ask = _ask(message, known, EXAMPLE_DAY)
+        history.append(ModelRequest(parts=[UserPromptPart(ask)]))
         history.append(ModelResponse(parts=[TextPart(answer.model_dump_json())]))
     return history
 
@@ -118,12 +178,26 @@ def _core(fact: str) -> str:
     return core
 
 
+def with_end(content: str, ends_on: date | None) -> str:
+    """A fact as models see it."""
+    return f"{content} (until {ends_on:%A} {ends_on})" if ends_on else content
+
+
+def _is_known(fact: FoundFact, known: list[KnownFact]) -> bool:
+    """A fact that bean uses is news again when the user says it ends on another day."""
+    return any(
+        _core(k.content) == _core(fact.content)
+        and (k.declined or fact.ends_on is None or fact.ends_on == k.ends_on)
+        for k in known
+    )
+
+
 async def find_facts(
-    model: Model, provider: Provider, message: str, known: list[str]
-) -> list[str]:
+    model: Model, provider: Provider, message: str, known: list[KnownFact], today: date
+) -> list[FoundFact]:
     """The new facts the message states about its user."""
     result = await learner.run(
-        _ask(message, known),
+        _ask(message, [with_end(k.content, k.ends_on) for k in known], today),
         model=model,
         message_history=EXAMPLE_HISTORY,
         # vLLM can force the answer into the format; not every cloud model can.
@@ -132,12 +206,16 @@ async def find_facts(
         else PromptedOutput(Facts),
         model_settings={"max_tokens": MAX_ANSWER_TOKENS},
     )
-    said, remembered = _plain(message), {_core(k) for k in known}
-    # The quote has to be in the message: small models sometimes repeat the examples as facts.
-    return [
-        f.fact
+    said = _plain(message)
+
+    def is_said(quote: str) -> bool:
+        return bool(_plain(quote)) and _plain(quote) in said
+
+    # The quotes have to be in the message: small models sometimes repeat the examples as facts, or
+    # make up an end. A made-up end is dropped and the fact kept.
+    found = [
+        FoundFact(f.fact, f.ends.last_day if f.ends and is_said(f.ends.quote) else None)
         for f in result.output.facts
-        if _plain(f.quote)
-        and _plain(f.quote) in said
-        and _core(f.fact) not in remembered
+        if is_said(f.quote)
     ]
+    return [f for f in found if not _is_known(f, known)]

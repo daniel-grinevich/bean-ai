@@ -48,6 +48,9 @@ TABLES = [
     "personal_memories",
     "message_chunks",
     "agent_memories",
+    "memory_ends",
+    "memory_replacements",
+    "memory_tidy_marks",
 ]
 ROWS = """
 insert into users (id, zitadel_sub, email, forgejo_username) values
@@ -76,6 +79,15 @@ insert into personal_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Likes tea.');
 insert into agent_memories (user_id, content) values
   ('00000000-0000-0000-0000-00000000a11c', 'Tests run with pytest.');
+insert into personal_memories (id, user_id, content, status) values
+  ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000a11c', 'Is vegan.', 'kept'),
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-00000000a11c', 'Is vegan.', 'replaced');
+insert into memory_replacements (old_id, new_id, reason) values
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000e1', 'same');
+insert into memory_ends (memory_id, ends_on) values
+  ('00000000-0000-0000-0000-0000000000e1', '2027-01-08');
+insert into memory_tidy_marks (memory_id, mark) values
+  ('00000000-0000-0000-0000-0000000000e1', 'checked');
 """
 
 

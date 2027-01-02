@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -33,6 +34,9 @@ class Settings(BaseSettings):
     phoenix_api_key: str = Field(default="", repr=False)
     # Where this server runs; tags every trace and names the prompt version tag it runs.
     environment: Literal["local", "staging", "production"] = "local"
+    # Where bean's users are, e.g. Europe/Lisbon: decides what "until Friday" means and when the
+    # nightly jobs run.
+    timezone: ZoneInfo = ZoneInfo("UTC")
     # Our vLLM server, without /v1, e.g. http://vllm.vllm.svc.cluster.local:8000. Unset: local
     # models show as unavailable.
     vllm_url: str = ""
