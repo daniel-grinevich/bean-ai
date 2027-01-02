@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import { useForm } from '@tanstack/vue-form'
-import { watch } from 'vue'
-import { toast } from 'vue-sonner'
-import * as z from 'zod/mini'
-import { Button } from '@/components/ui/button'
+// Every setting applies as soon as you change it, so there is nothing to save.
+import { MessageSquare, Monitor, Moon, Palette, Sun } from '@lucide/vue'
+import type { Component } from 'vue'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -16,8 +13,6 @@ import {
   Field,
   FieldContent,
   FieldDescription,
-  FieldError,
-  FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -25,36 +20,15 @@ import {
 } from '@/components/ui/field'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
-import { parseTheme, type ThemePreference, themePreference, useUiStore } from '@/stores/ui'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { parseTheme, type ThemePreference, useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
 
-const settingsSchema = z.object({
-  theme: themePreference,
-  enterToSend: z.boolean(),
-})
-
-const form = useForm({
-  defaultValues: { theme: ui.theme, enterToSend: ui.enterToSend },
-  validators: { onSubmit: settingsSchema },
-  onSubmit: ({ value }) => {
-    ui.theme = value.theme
-    ui.enterToSend = value.enterToSend
-    ui.settingsOpen = false
-    toast.success('Settings saved')
-  },
-})
-
-// Start from the saved values every time the dialog opens.
-watch(
-  () => ui.settingsOpen,
-  (open) => open && form.reset({ theme: ui.theme, enterToSend: ui.enterToSend }),
-)
-
-const themes: { value: ThemePreference; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+const themes: { value: ThemePreference; label: string; icon: Component }[] = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
 ]
 </script>
 
@@ -65,55 +39,43 @@ const themes: { value: ThemePreference; label: string }[] = [
         <DialogTitle>Settings</DialogTitle>
         <DialogDescription>Saved in this browser.</DialogDescription>
       </DialogHeader>
-      <form id="settings-form" @submit.prevent="form.handleSubmit()">
-        <FieldGroup>
-          <form.Field name="theme">
-            <template #default="{ field }">
-              <FieldSet>
-                <FieldLegend variant="label">Theme</FieldLegend>
-                <RadioGroup
-                  :model-value="field.state.value"
-                  class="grid grid-cols-3 gap-2"
-                  @update:model-value="
-                    (v) => field.handleChange(parseTheme(v) ?? field.state.value)
-                  "
-                >
-                  <FieldLabel v-for="t in themes" :key="t.value" :for="`theme-${t.value}`">
-                    <Field orientation="horizontal">
-                      <RadioGroupItem :id="`theme-${t.value}`" :value="t.value" />
-                      <FieldContent>
-                        <FieldTitle>{{ t.label }}</FieldTitle>
-                      </FieldContent>
-                    </Field>
-                  </FieldLabel>
-                </RadioGroup>
-                <FieldError :errors="field.state.meta.errors" />
-              </FieldSet>
-            </template>
-          </form.Field>
-          <form.Field name="enterToSend">
-            <template #default="{ field }">
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel for="enter-to-send">Enter sends the message</FieldLabel>
-                  <FieldDescription>
-                    Off: use ⌘/Ctrl+Enter to send and Enter for a new line.
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="enter-to-send"
-                  :model-value="field.state.value"
-                  @update:model-value="(v) => field.handleChange(v)"
-                />
-              </Field>
-            </template>
-          </form.Field>
-        </FieldGroup>
-      </form>
-      <DialogFooter>
-        <Button variant="outline" @click="ui.settingsOpen = false">Cancel</Button>
-        <Button type="submit" form="settings-form">Save</Button>
-      </DialogFooter>
+      <!-- As high as the tallest tab, so the dialog doesn't jump. -->
+      <Tabs default-value="appearance" class="min-h-40">
+        <TabsList>
+          <TabsTrigger value="appearance"><Palette /> Appearance</TabsTrigger>
+          <TabsTrigger value="chat"><MessageSquare /> Chat</TabsTrigger>
+        </TabsList>
+        <TabsContent value="appearance">
+          <FieldSet>
+            <FieldLegend variant="label">Theme</FieldLegend>
+            <RadioGroup
+              :model-value="ui.theme"
+              class="grid gap-2 sm:grid-cols-3"
+              @update:model-value="(v) => (ui.theme = parseTheme(v) ?? ui.theme)"
+            >
+              <FieldLabel v-for="t in themes" :key="t.value" :for="`theme-${t.value}`">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle><component :is="t.icon" class="size-4" /> {{ t.label }}</FieldTitle>
+                  </FieldContent>
+                  <RadioGroupItem :id="`theme-${t.value}`" :value="t.value" />
+                </Field>
+              </FieldLabel>
+            </RadioGroup>
+          </FieldSet>
+        </TabsContent>
+        <TabsContent value="chat">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel for="enter-to-send">Enter sends the message</FieldLabel>
+              <FieldDescription>
+                Off: use ⌘/Ctrl+Enter to send and Enter for a new line.
+              </FieldDescription>
+            </FieldContent>
+            <Switch id="enter-to-send" v-model="ui.enterToSend" />
+          </Field>
+        </TabsContent>
+      </Tabs>
     </DialogContent>
   </Dialog>
 </template>

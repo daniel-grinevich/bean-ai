@@ -14,21 +14,20 @@ async function openSettings() {
 }
 
 describe('SettingsDialog', () => {
-  it('saves the chosen theme and Enter behaviour', async () => {
+  it('applies a theme right away, under Appearance', async () => {
     const ui = await openSettings()
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
     await userEvent.click(screen.getByRole('radio', { name: 'Dark' }))
-    await userEvent.click(screen.getByRole('switch', { name: /enter sends the message/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(ui.theme).toBe('dark')
-    expect(ui.enterToSend).toBe(false)
-    expect(ui.settingsOpen).toBe(false)
+    expect(ui.settingsOpen).toBe(true)
   })
 
-  it('discards changes on Cancel', async () => {
+  it('has the Enter behaviour under Chat', async () => {
     const ui = await openSettings()
-    await userEvent.click(screen.getByRole('radio', { name: 'Light' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(ui.theme).toBe('system')
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+    await userEvent.click(screen.getByRole('switch', { name: /enter sends the message/i }))
+    expect(ui.enterToSend).toBe(false)
   })
 
   it('falls back to the system theme when the stored value is not a theme', async () => {
