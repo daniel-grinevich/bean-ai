@@ -2,7 +2,7 @@
 // On top of the message box, inside its outline, when the chosen model can't be used: what it's waiting for, and the
 // ways on. Bean never moves a chat from a local model to a cloud one by itself.
 import { computed } from 'vue'
-import AsciiBean from '@/components/AsciiBean.vue'
+import AsciiBean from '@/components/shared/AsciiBean.vue'
 import CountdownText from '@/components/shared/CountdownText.vue'
 import { Button } from '@/components/ui/button'
 import { useGpuLock } from '@/composables/useGpuLock'

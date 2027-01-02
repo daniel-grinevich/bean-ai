@@ -3,7 +3,7 @@
 // into the target. It also stops the browser from opening a file dropped in the wrong place.
 import { useEventListener } from '@vueuse/core'
 import { computed, ref } from 'vue'
-import AsciiBean from '@/components/AsciiBean.vue'
+import AsciiBean from '@/components/shared/AsciiBean.vue'
 
 const FRAMES = 5
 

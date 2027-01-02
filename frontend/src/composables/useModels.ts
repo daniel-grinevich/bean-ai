@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { apiClient } from '@/lib/apiClient'
 import { queryKeys } from '@/lib/queryKeys'
@@ -28,6 +29,12 @@ export function useModels() {
     }
   })
   return { ...query, data }
+}
+
+// For when the GPUs turn out to run another model.
+export function useRefreshModels() {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: queryKeys.models })
 }
 
 export function useModelLabel() {
