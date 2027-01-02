@@ -8,7 +8,13 @@ import { useSky } from '@/composables/useSky'
 import type { UiMessage } from '@/lib/types'
 import ChatMessage from './ChatMessage.vue'
 
-const props = defineProps<{ messages: UiMessage[]; streaming: boolean; canRetry: boolean }>()
+const props = defineProps<{
+  messages: UiMessage[]
+  streaming: boolean
+  canRetry: boolean
+  // Open at this message instead of at the end.
+  jumpTo?: number | null
+}>()
 const emit = defineEmits<{ retry: [id: string] }>()
 
 const scrollEl = ref<HTMLElement | null>(null)
@@ -22,6 +28,7 @@ const virtualizer = useVirtualizer(
     getItemKey: (i: number) => props.messages[i]?.id ?? i,
     overscan: 6,
     paddingStart: 32,
+    scrollPaddingStart: 32,
     paddingEnd: 16,
   })),
 )
@@ -61,13 +68,28 @@ function scrollToBottom(behavior: ScrollBehavior = 'auto') {
   requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior }))
 }
 
+// The message to jump to, by its id: the list can switch conversations while the hash stays the same.
+const jumpTarget = computed(() =>
+  props.jumpTo == null ? null : (props.messages[props.jumpTo] ?? null),
+)
+watch(
+  () => jumpTarget.value?.id,
+  async (id) => {
+    if (!id || props.jumpTo == null) return
+    pinned.value = false
+    await nextTick()
+    virtualizer.value.scrollToIndex(props.jumpTo, { align: 'start' })
+  },
+  { immediate: true },
+)
+
 const lastContent = computed(() => props.messages.at(-1)?.content.length ?? 0)
 watch(
   () => props.messages.length,
   async (n, old) => {
     await nextTick()
-    // A new turn or a freshly opened conversation always jumps to the bottom.
-    if (n > (old ?? 0)) {
+    // A new turn or a freshly opened conversation jumps to the bottom, unless it opens at a message.
+    if (n > (old ?? 0) && (old || !jumpTarget.value)) {
       pinned.value = true
       scrollToBottom()
     }
@@ -105,6 +127,7 @@ defineExpose({ scrollToBottom })
           :ref="measure"
           :data-index="item.index"
           class="absolute inset-x-4 top-0 pb-8"
+          :class="{ 'found-message': message.id === jumpTarget?.id }"
           :style="{ transform: `translateY(${item.start}px)` }"
         >
           <ChatMessage :message="message" :can-retry="canRetry" @retry="emit('retry', $event)" />

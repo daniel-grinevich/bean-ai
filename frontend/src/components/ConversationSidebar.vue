@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ellipsis, SquarePen, Trash2 } from '@lucide/vue'
+import { Ellipsis, Search, SquarePen, Trash2 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AccountMenu from '@/components/AccountMenu.vue'
@@ -45,11 +45,13 @@ import {
   useDeleteConversation,
 } from '@/composables/useConversations'
 import { shortAge } from '@/lib/shortAge'
+import { useUiStore } from '@/stores/ui'
 import type { ConversationSummary } from '@/schemas/conversation'
 
 const emit = defineEmits<{ newChat: [] }>()
 
 const { open, isMobile, setOpenMobile } = useSidebar()
+const ui = useUiStore()
 const route = useRoute()
 const currentId = useCurrentConversationId()
 const conversations = useConversations()
@@ -61,6 +63,11 @@ watch(
   () => route.fullPath,
   () => setOpenMobile(false),
 )
+
+function openSearch() {
+  setOpenMobile(false)
+  ui.searchOpen = true
+}
 
 // The dialog's open state is kept apart from the conversation it asks about: AlertDialogAction
 // closes the dialog before its own click handler runs, so clearing the target on close would make
@@ -97,6 +104,9 @@ function confirmDelete() {
         @click="emit('newChat')"
       >
         <SquarePen /> New chat
+      </Button>
+      <Button variant="ghost" class="-mt-2 h-9 justify-start" @click="openSearch">
+        <Search /> Search chats
         <Kbd v-if="!isMobile" class="ml-auto">⌘K</Kbd>
       </Button>
     </SidebarHeader>

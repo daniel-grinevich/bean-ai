@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Who is logged in, at the foot of the side panel, with the settings behind it. The menu works
 // even when the account can't be loaded.
-import { ChevronsUpDown, Monitor, Moon, Settings, Sun } from '@lucide/vue'
+import { Bookmark, ChevronsUpDown, Monitor, Moon, Settings, Sun } from '@lucide/vue'
+import { useRouter } from 'vue-router'
 import AsyncState from '@/components/shared/AsyncState.vue'
 import {
   DropdownMenu,
@@ -19,6 +20,7 @@ import type { Me } from '@/schemas/me'
 import { parseTheme, useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
+const router = useRouter()
 const account = useMe()
 const nameOf = (me: Me) => me.forgejo_username ?? me.email.split('@')[0] ?? me.email
 </script>
@@ -65,6 +67,7 @@ const nameOf = (me: Me) => me.forgejo_username ?? me.email.split('@')[0] ?? me.e
         <DropdownMenuRadioItem value="system"><Monitor /> System</DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
+      <DropdownMenuItem @select="router.push('/memory')"><Bookmark /> Memory</DropdownMenuItem>
       <DropdownMenuItem @select="ui.settingsOpen = true"><Settings /> Settings</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

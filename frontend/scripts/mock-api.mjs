@@ -94,8 +94,8 @@ let lockedUntil = 0
 // The GPUs: one local model at a time; switching takes a while (MOCK_SWITCH_MS).
 const SWITCH_MS = Number(process.env.MOCK_SWITCH_MS ?? 70_000)
 const LOCAL = [
-  { id: 'qwen3-14b-abliterated', label: 'Qwen3 14B uncensored (local)', provider: 'vllm' },
-  { id: 'qwen3-coder-30b', label: 'Qwen3 Coder 30B (local)', provider: 'vllm' },
+  { id: 'qwen3-14b-abliterated', label: 'Qwen3 14B uncensored', provider: 'vllm' },
+  { id: 'qwen3-coder-30b', label: 'Qwen3 Coder 30B', provider: 'vllm' },
 ]
 let running = LOCAL[0].id
 let loading = null
@@ -142,6 +142,21 @@ createServer(async (req, res) => {
     }
     return json(res, 200, gpuLock())
   }
+  if (req.method === 'GET' && url.pathname === '/api/gpu-stats')
+    return json(res, 200, {
+      cards: [0, 1].map((index) => ({
+        index,
+        name: 'NVIDIA GeForce RTX 3060',
+        celsius: 46 + 20 * index,
+        load: 0.4 + 0.5 * index,
+        fan: 0.4 * index,
+        memory_used_bytes: 10.5e9,
+        memory_total_bytes: 12.9e9,
+        watts: 16 + 120 * index,
+        watts_limit: 170,
+      })),
+      tokens_per_second: 75,
+    })
   if (req.method === 'GET' && url.pathname === '/api/agents') return json(res, 200, AGENTS)
   if (req.method === 'GET' && url.pathname === '/api/conversations') {
     return json(
@@ -161,6 +176,13 @@ createServer(async (req, res) => {
       ? json(res, 204)
       : json(res, 404, { detail: 'Conversation not found' })
   }
+  if (req.method === 'GET' && url.pathname === '/api/memories')
+    return json(res, 200, {
+      user: [{ id: randomUUID(), content: 'The user is vegetarian.' }],
+      work: [{ id: randomUUID(), content: 'Tests in this project run with pytest.' }],
+      declined: [],
+    })
+  if (url.pathname.startsWith('/api/memories/')) return json(res, 204)
   if (req.method === 'POST' && url.pathname === '/api/chat') {
     const body = await readBody(req)
     const { message, conversation_id } = body
@@ -206,6 +228,17 @@ createServer(async (req, res) => {
     }
     c.messages.push({ role: 'user', content: message }, { role: 'assistant', content: text, model })
     c.updated_at = new Date().toISOString()
+    // Try it with "I'm vegetarian".
+    if (/\bI'm\b/i.test(message))
+      send('memory', {
+        saved: [
+          {
+            id: randomUUID(),
+            content: `The user said: ${message}`,
+          },
+        ],
+        problem: null,
+      })
     if (!closed) send('done', {})
     return res.end()
   }

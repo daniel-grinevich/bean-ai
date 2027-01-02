@@ -25,6 +25,7 @@ export const useUiStore = defineStore('ui', () => {
   // Chosen agent id; null means the server default.
   const agent = useLocalStorage<string | null>('bean:agent', null)
   const settingsOpen = ref(false)
+  const searchOpen = ref(false)
 
   // Unsent composer text per conversation ("new" for a chat that has no id yet).
   const drafts = useLocalStorage<Record<string, string>>('bean:drafts', {})
@@ -46,6 +47,7 @@ export const useUiStore = defineStore('ui', () => {
     model,
     agent,
     settingsOpen,
+    searchOpen,
     getDraft,
     setDraft,
   }

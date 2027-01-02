@@ -4,14 +4,30 @@ import { queryKeys } from '@/lib/queryKeys'
 import { useUiStore } from '@/stores/ui'
 import { modelList } from '@/schemas/model'
 import { useApi } from './useApi'
+import { useGpuLockStatus } from './useGpuLock'
 
 export function useModels() {
-  return useApi({
+  const lock = useGpuLockStatus()
+  const query = useApi({
     queryKey: queryKeys.models,
     queryFn: () => apiClient('/api/models', modelList),
     // Short, because the GPUs can switch models at any time.
     staleTime: 30_000,
   })
+  // The lock is polled and this list isn't, so the lock decides which local model runs. Otherwise
+  // one slow answer from the GPUs leaves every local model unavailable.
+  const data = computed(() => {
+    const list = query.data.value
+    const gpus = lock.data.value
+    if (!list || !gpus) return list
+    return {
+      ...list,
+      models: list.models.map((m) =>
+        m.provider === 'vllm' ? { ...m, available: m.id === gpus.model_id } : m,
+      ),
+    }
+  })
+  return { ...query, data }
 }
 
 export function useModelLabel() {
