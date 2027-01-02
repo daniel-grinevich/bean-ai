@@ -28,6 +28,7 @@ from ...models.conversation import Conversation
 from ...models.message import Message
 from ...models.thread import ChatNote, ChatSummary
 from .budget import Budget
+from .excerpts import Excerpt
 from .tokens import message_tokens, text_tokens
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,10 @@ HEAD = (
 SUMMARIES = "Older messages, summarized. open_messages shows the originals."
 NOTE = "Your note on this chat (update_note replaces it):"
 SEEN = "Understood."
+EXCERPTS = (
+    "Parts of the older messages that share words with my next message, as they were written. Some may "
+    "have nothing to do with it. open_messages shows the rest."
+)
 
 
 @dataclass
@@ -173,9 +178,14 @@ def head(
         sections.append(f"{NOTE}\n{memory.note}")
     if len(sections) == 1:
         return []
-    # With an answer, so that it isn't merged into the user's next message, which is saved.
+    return _aside("\n\n".join(sections))
+
+
+def _aside(text: str) -> list[ModelMessage]:
+    """Something for the model only. With an answer, so that it isn't merged into the user's next
+    message, which is saved."""
     return [
-        ModelRequest(parts=[UserPromptPart("\n\n".join(sections))]),
+        ModelRequest(parts=[UserPromptPart(text)]),
         ModelResponse(parts=[TextPart(SEEN)]),
     ]
 
@@ -188,7 +198,9 @@ class Thread:
     memory: ChatMemory = field(default_factory=ChatMemory)
     # The turns before this one that aren't summarized.
     past: list[Turn] = field(default_factory=list)
-    # How many of those, oldest first, didn't fit.
+    # What the summarized messages say about the user's new message.
+    excerpts: list[Excerpt] = field(default_factory=list)
+    # How many of the past turns, oldest first, didn't fit.
     left_out: int = 0
     # How many times too low our estimates are (tokens.last_measured).
     correction: float = 1.0
@@ -208,7 +220,18 @@ class Thread:
         return [
             *head(self.memory, self.budget, self.past[: self.left_out]),
             *(m for turn in self.past[self.left_out :] for m in turn.messages),
+            *self._excerpts(),
         ]
+
+    def _excerpts(self) -> list[ModelMessage]:
+        """Last, because they are different every turn: the prompt before them can be reused."""
+        if not self.excerpts:
+            return []
+        lines = [
+            f"Message {e.position}, {'the user' if e.role == 'user' else 'you'}: {e.text}"
+            for e in self.excerpts
+        ]
+        return _aside("\n".join([EXCERPTS, *lines]))
 
     def estimate(self, messages: Sequence[ModelMessage]) -> int:
         return int(message_tokens(messages) * self.correction)
@@ -224,7 +247,7 @@ class Thread:
         *before_it, current = split(messages)
         fixed = int(overhead * self.correction) + self.estimate(current)
         has_head = bool(self.memory.summaries or self.memory.note)
-        if len(before_it) != len(self.past) + has_head:
+        if len(before_it) != len(self.past) + has_head + bool(self.excerpts):
             # A run with a history of its own, outside a chat. Nothing is left out there.
             self.request_tokens = fixed + sum(self.estimate(t) for t in before_it)
             self.past_tokens = self.result_tokens = 0
@@ -235,7 +258,8 @@ class Thread:
 
         def total() -> int:
             start = head(self.memory, self.budget, self.past[: self.left_out])
-            return fixed + self.estimate(start) + sum(sizes[self.left_out :])
+            notes = self.estimate([*start, *self._excerpts()])
+            return fixed + notes + sum(sizes[self.left_out :])
 
         before = self.left_out
         if total() > self.budget.room:

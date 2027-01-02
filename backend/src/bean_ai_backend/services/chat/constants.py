@@ -59,3 +59,10 @@ SUMMARIZED_RESULT_CHARS = 500
 # The reply is already on screen while this runs, but the next message has to wait for it. What isn't
 # done by then is done after the next reply.
 SUMMARIZE_TIMEOUT_SECONDS = 45
+
+# Excerpts of summarized messages that go with the user's new message (services/chat/excerpts.py). About
+# 500 tokens.
+EXCERPTS = 6
+EXCERPT_CHARS = 1_800
+PIECE_CHARS = 300
+STEM_CHARS = 6

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from uuid import UUID
@@ -36,6 +37,7 @@ from ..memory.learning import learn
 from . import conversations as conversation_service
 from . import thread as thread_service
 from .budget import Budget
+from .excerpts import Excerpt, find
 from .files import with_bytes, with_files, without_bytes
 from .model_lock import forget_model
 from .summaries import summarize
@@ -85,7 +87,7 @@ class ReplyText:
 
 
 async def _open_thread(
-    deps: AgentDeps, conv: Conversation, entry: ModelEntry
+    deps: AgentDeps, conv: Conversation, entry: ModelEntry, message: str
 ) -> Thread:
     """What the model sees of the chat so far. Fails closed: without it, the turn stops instead of
     answering as if the chat were new. Raises StorageError."""
@@ -104,7 +106,14 @@ async def _open_thread(
             deps.sessions, deps.storage, conv.id, turn.messages, entry.provider
         )
     correction, _ = last_measured(conv.model_history)
-    return Thread(Budget.for_model(entry), memory, past, correction=correction)
+    excerpts: list[Excerpt] = []
+    if memory.summaries:
+        older = [m for m in conv.messages if m.position <= memory.covered]
+        # In a thread: a chat can be very long.
+        excerpts = await asyncio.to_thread(find, older, message)
+    return Thread(
+        Budget.for_model(entry), memory, past, excerpts, correction=correction
+    )
 
 
 # Runs one turn: start → delta… → (memory) → done, or error.
@@ -128,7 +137,7 @@ async def run_turn(
             deps.allowed = await access.work_out(session, deps.user.id)
         # Fails closed: a file that can't be read stops the turn, so the model never answers without it.
         prompt = await with_files(message, files, deps.storage, entry.provider)
-        deps.thread = await _open_thread(deps, conv, entry)
+        deps.thread = await _open_thread(deps, conv, entry, message)
         reply = ReplyText()
         history: list[ModelMessage] = []
         # Not run_stream: it takes the first text as the final answer, so a model that says

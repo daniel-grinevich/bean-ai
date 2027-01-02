@@ -22,7 +22,7 @@ from temporalio.testing import WorkflowEnvironment
 from vllm_fake import vllm_running
 
 from bean_ai_backend import worker
-from bean_ai_backend.agents.tidier import second_look, tidier
+from bean_ai_backend.agents.tidier import both_true, second_look, tidier
 from bean_ai_backend.core.config import settings
 from bean_ai_backend.core.database import make_sessions, open_engine
 from bean_ai_backend.lib.temporal import keep_schedule
@@ -82,6 +82,7 @@ async def run_job(
     with (
         tidier.override(model=FunctionModel(vegan)),
         second_look.override(model=compares(set())),
+        both_true.override(model=compares(set())),
     ):
         return await _run_job(temporal, url, running)
 

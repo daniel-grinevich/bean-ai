@@ -20,6 +20,7 @@ from vllm_fake import FakeSwitcher, vllm_running
 
 from bean_ai_backend.agents.tidier import (
     Merge,
+    both_true,
     replaces,
     second_look,
     suggest_merges,
@@ -117,6 +118,7 @@ class Facts:
         with (
             tidier.override(model=model),
             second_look.override(model=compares(self.unrelated)),
+            both_true.override(model=compares(set())),
         ):
             return asyncio.run(run())
 
@@ -192,17 +194,27 @@ def test_a_merge_that_loses_a_fact_is_left_out(
 
 
 @pytest.mark.parametrize(
-    ("old", "new", "relation", "expected"),
+    ("old", "new", "relation", "both", "expected"),
     [
-        ("Has a beagle called Rex.", "Has a beagle.", "says_it_too", False),
-        ("Has a beagle.", "Has a beagle called Rex.", "says_it_too", True),
-        ("Likes tea and jazz.", "Likes tea.", "makes_it_wrong", True),
-        ("Likes tea.", "Is a pirate.", "something_else", False),
+        ("Has a beagle called Rex.", "Has a beagle.", "says_it_too", None, False),
+        ("Has a beagle.", "Has a beagle called Rex.", "says_it_too", None, True),
+        ("Has a dog called Rex.", "Has a dog called Bo.", "says_it_too", None, False),
+        ("Has 2 dogs.", "Has some dogs.", "says_it_too", None, False),
+        ("Likes tea and jazz.", "Likes tea.", "makes_it_wrong", "no", True),
+        ("Has a cat, Miso.", "Has a cat, Kiwi.", "makes_it_wrong", "yes", False),
+        ("Likes tea.", "Is a pirate.", "something_else", None, False),
     ],
 )
-def test_the_second_look(old: str, new: str, relation: str, expected: bool) -> None:
+def test_the_second_look(
+    old: str, new: str, relation: str, both: str | None, expected: bool
+) -> None:
+    """`both` is the answer to the third question; None if it must not be asked."""
+
     def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        return ModelResponse(parts=[TextPart(json.dumps({"relation": relation}))])
+        second = str(messages[0].parts[-1].content).startswith("Old: ")
+        assert second or both
+        said = {"relation": relation} if second else {"answer": both}
+        return ModelResponse(parts=[TextPart(json.dumps(said))])
 
     assert asyncio.run(replaces(FunctionModel(answer), old, new)) is expected
 

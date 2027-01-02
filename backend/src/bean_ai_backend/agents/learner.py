@@ -6,6 +6,7 @@ question, with a fixed answer format, it is reliable.
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, NativeOutput, PromptedOutput
@@ -19,6 +20,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import Model
 
 from ..services.memory.memories import KnownFact
+from .ends import how_long, last_day
 from .llms import Provider
 
 MAX_FACTS = 5
@@ -211,11 +213,18 @@ async def find_facts(
     def is_said(quote: str) -> bool:
         return bool(_plain(quote)) and _plain(quote) in said
 
+    def end_of(fact: Fact) -> date | Literal["unknown"] | None:
+        known_end = how_long(message, fact.quote, today)
+        if known_end or not (fact.ends and is_said(fact.ends.quote)):
+            return known_end
+        return last_day(fact.ends.quote, today) or fact.ends.last_day
+
     # The quotes have to be in the message: small models sometimes repeat the examples as facts, or
-    # make up an end. A made-up end is dropped and the fact kept.
+    # make up an end. A made-up end is dropped and the fact kept. But a fact that ends at some unknown
+    # time isn't saved, or it would stay true forever.
     found = [
-        FoundFact(f.fact, f.ends.last_day if f.ends and is_said(f.ends.quote) else None)
+        FoundFact(f.fact, end)
         for f in result.output.facts
-        if is_said(f.quote)
+        if is_said(f.quote) and (end := end_of(f)) != "unknown"
     ]
     return [f for f in found if not _is_known(f, known)]

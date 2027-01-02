@@ -39,10 +39,12 @@ from bean_ai_backend.models.thread import ChatSummary
 from bean_ai_backend.services.chat import notes, results, summaries, turns
 from bean_ai_backend.services.chat import thread as thread_service
 from bean_ai_backend.services.chat.budget import Budget
+from bean_ai_backend.services.chat.constants import EXCERPT_CHARS
 from bean_ai_backend.services.chat.conversations import (
     ConversationNotFound,
     messages_between,
 )
+from bean_ai_backend.services.chat.excerpts import find
 from bean_ai_backend.services.chat.tokens import (
     last_measured,
     message_tokens,
@@ -455,6 +457,76 @@ def test_a_chat_that_is_summarized_twice(
         turn += 1
         assert turn < 20
     assert all(b[0] == a[1] + 1 for a, b in pairwise(ranges(database_url)))
+
+
+def test_details_a_summary_lost_come_back_with_the_question(
+    chat: Chat, summarized: Summarizer, database_url: str, client: TestClient
+) -> None:
+    chat.say("The gasket is part K-417. Order it from Rossi.")
+    long_turns(chat, 8, 1)
+    assert ranges(database_url)
+    chat.say("Which part was the gasket?")
+    assert "Message 0, the user: The gasket is part K-417." in chat.prompt
+    # After everything else, so the prompt before it can be reused.
+    assert chat.prompt.index("K-417") > chat.prompt.index("question 8 ")
+    assert message_tokens(chat.requests[0]) < LOCAL_ROOM
+
+    # Only for the model, and only in this turn.
+    [(history,)] = rows(database_url, "select model_history from conversations")
+    assert json.dumps(history).count("K-417") == 1
+    chat.say("Thanks!")
+    assert "K-417" not in chat.prompt
+    messages = client.get(f"/api/conversations/{chat.id}").json()["messages"]
+    assert messages[-2]["content"] == "Thanks!"
+
+
+def test_excerpts_never_come_from_another_chat(
+    chat: Chat, summarized: Summarizer, database_url: str
+) -> None:
+    chat.say("The gasket is part K-417.")
+    chat.id = None
+    long_turns(chat, 9)
+    assert ranges(database_url)
+    chat.say("Which part was the gasket?")
+    assert "K-417" not in chat.prompt
+
+
+def said(*texts: str) -> list[Message]:
+    return [
+        Message(position=i, role="assistant" if i % 2 else "user", content=text)
+        for i, text in enumerate(texts)
+    ]
+
+
+FILLER = [f"The pump number {n} builds up pressure in the machine." for n in range(20)]
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Which gasket do I need?", [20]),
+        ("what about GASKETS", [20]),
+        ("tell me about K-417", [20]),
+        ("and the boiler?", [21]),
+        ("the machine", []),
+        ("", []),
+        ("?!", []),
+    ],
+)
+def test_excerpts_go_by_telling_words(question: str, expected: list[int]) -> None:
+    messages = said(*FILLER, "The gasket is K-417.", "The boiler holds two litres.")
+    assert [e.position for e in find(messages, question)] == expected
+
+
+def test_excerpts_stay_short() -> None:
+    messages = said(
+        *(f"gasket {n} " + "x" * 5_000 for n in range(40)),
+        *(f"Line {n} is about pump {n}." for n in range(400)),
+    )
+    found = find(messages, "gasket")
+    assert found
+    assert sum(len(e.text) for e in found) <= EXCERPT_CHARS
+    assert [e.position for e in found] == sorted(e.position for e in found)
 
 
 def history_of(value: list) -> list[ModelMessage]:

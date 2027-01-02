@@ -174,6 +174,8 @@ def compares(unrelated: set[str]) -> FunctionModel:
 
     def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         [asked] = [p for p in messages[0].parts if isinstance(p, UserPromptPart)]
+        if not str(asked.content).startswith("Old: "):
+            return ModelResponse(parts=[TextPart('{"answer": "no"}')])
         old = str(asked.content).splitlines()[0].removeprefix("Old: ")
         relation = "something_else" if old in unrelated else "makes_it_wrong"
         return ModelResponse(parts=[TextPart(json.dumps({"relation": relation}))])
