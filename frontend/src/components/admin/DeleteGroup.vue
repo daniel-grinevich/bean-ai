@@ -1,30 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import { Button } from '@/components/ui/button'
 import { useDeleteGroup } from '@/composables/useAdmin'
 import type { Group } from '@/schemas/admin'
 
-const props = defineProps<{ group: Group }>()
+defineProps<{ group: Group }>()
 
 const router = useRouter()
 const remove = useDeleteGroup()
-const asking = ref(false)
+const asking = shallowRef<Group | null>(null)
 
 // mutateAsync, not onSuccess: this component is gone once the group list has reloaded.
-async function confirm() {
+async function confirm(group: Group) {
   try {
-    await remove.mutateAsync(props.group.id)
+    await remove.mutateAsync(group.id)
   } catch {
     return // useDeleteGroup has shown why
   }
@@ -34,22 +25,17 @@ async function confirm() {
 
 <template>
   <div>
-    <Button variant="destructive" :disabled="remove.isPending.value" @click="asking = true">
+    <Button variant="destructive" :disabled="remove.isPending.value" @click="asking = group">
       Delete group
     </Button>
-    <AlertDialog v-model:open="asking">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete {{ group.name }}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Its members lose what this group gives them.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" @click="confirm">Delete</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      v-model="asking"
+      confirm-label="Delete"
+      confirm-variant="destructive"
+      @confirm="confirm"
+    >
+      <template #title="{ target }">Delete {{ target.name }}?</template>
+      Its members lose what this group gives them.
+    </ConfirmDialog>
   </div>
 </template>
